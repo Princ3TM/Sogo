@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOGO till and back office</title>
-<link rel="icon" type="image/png" href="favicon-64.png">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon-64.png" data-logo-icon>
+<link rel="apple-touch-icon" href="apple-touch-icon.png" data-logo-icon>
 <meta name="theme-color" content="#E3120B">
 <meta name="claude:search" content="A point-of-sale and back-office app for a small sadza restaurant and bar. Staff sign in by role to ring up orders, send them to the kitchen, take cash, EcoCash, Swipe or ZiG, track meat and beer stock including empties, close the day and read reports. Enamel-white and cobalt-blue design with bold condensed headings; includes a demo mode with sample data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -84,7 +84,7 @@ body.modern #signin .box{box-shadow:0 30px 60px -20px rgba(0,0,0,.55);border:1px
 </style>
 <section id="signin">
   <div class="box grid">
-    <div class="brand" style="flex-direction:column;text-align:center;gap:4px"><img src="logo.png" alt="SOGO, Sadza on the Go" style="height:130px;width:auto"><div class="muted" style="font-size:15px;font-weight:600">Till and back office</div></div>
+    <div class="brand" style="flex-direction:column;text-align:center;gap:4px"><img src="logo.png" data-logo alt="SOGO, Sadza on the Go" style="height:130px;width:auto;max-width:80vw;object-fit:contain"><div class="muted" style="font-size:15px;font-weight:600">Till and back office</div></div>
     <form id="signin-form" class="grid" novalidate>
       <div><label for="si-email">Mobile number or email</label><input id="si-email" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="0771 234 567"></div>
       <div><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"><label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:8px 0 0"><input type="checkbox" id="si-show" style="width:20px;min-height:20px"> Show password</label></div>
@@ -136,7 +136,7 @@ main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
 <div id="app" class="hidden">
   <header>
     <div class="top">
-      <div class="brand"><span class="logo-badge"><img src="logo.png" alt="SOGO" style="height:40px;width:auto;display:block"></span><b>SOGO</b> <span id="demo-flag" class="hidden">Demo<span class="long">: sample data, not saved</span></span></div>
+      <div class="brand"><span class="logo-badge"><img src="logo.png" data-logo alt="SOGO" style="height:40px;width:auto;max-width:110px;object-fit:contain;display:block"></span><b>SOGO</b> <span id="demo-flag" class="hidden">Demo<span class="long">: sample data, not saved</span></span></div>
       <div class="row" style="gap:8px"><button id="sync" type="button" class="hidden"></button><span id="who" style="font-size:14px;color:#cfd6ee"></span><button class="btn small ghost" id="signout">Sign out</button></div>
     </div>
     <nav class="tabs" id="tabs" aria-label="Sections"></nav>
@@ -243,7 +243,7 @@ const PERMS = [['take_orders','Ring up orders on the till','Till'],['take_paymen
 const ROLE_DEFAULTS = { manager: PERMS.map(p => p.key).filter(k => k !== 'admin_settings'), till: ['take_orders','take_payment','deposit_refund','mark_ready','close_day','see_sale_prices'], kitchen: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock'], bar: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock','see_sale_prices'] };
 const SETTING_DEFAULTS = {
   'business.name': 'Sadza on the Go', 'business.short_name': 'SOGO', 'business.tagline': 'Traditional Zimbabwean food & bar', 'business.phone': '', 'business.whatsapp': '', 'business.email': '',
-  'business.address': '', 'business.area': 'Eastlea, Harare', 'business.maps_link': '', 'business.facebook': '', 'business.instagram': '',
+  'business.address': '', 'business.logo_url': '', 'business.area': 'Eastlea, Harare', 'business.maps_link': '', 'business.facebook': '', 'business.instagram': '',
   'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
@@ -253,10 +253,17 @@ const SETTING_DEFAULTS = {
 };
 const PUBLIC_SETTING = k => k.startsWith('business.') || k.startsWith('site.');
 let S = { ...SETTING_DEFAULTS };
+const LOGO_BASE = SUPABASE_URL + '/storage/v1/object/public/brand/';
+const okLogo = u => typeof u === 'string' && (u.startsWith(LOGO_BASE) || (/^data:image\/(png|jpeg|webp);base64,/.test(u) && u.length < 3e6));
+function applyLogo(u) { const src = okLogo(u) ? u : 'logo.png';
+  document.querySelectorAll('img[data-logo]').forEach(i => { if (i.getAttribute('src') !== src) i.src = src; });
+  document.querySelectorAll('link[data-logo-icon]').forEach(l => { l.href = okLogo(u) ? u : (l.rel === 'icon' ? 'favicon-64.png' : 'apple-touch-icon.png'); });
+  try { if (okLogo(u) && !u.startsWith('data:')) localStorage.setItem('sogo_logo', u); else localStorage.removeItem('sogo_logo'); } catch (e) {} }
+try { applyLogo(localStorage.getItem('sogo_logo')); } catch (e) {}
 const on = k => S[k] !== false;
 const w = t => t;
 const ACCENTS = { sogo: ['SOGO red and flame', '#E3120B', '#A10D07', '#141414'], cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
-function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.sogo; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
+function applyLook() { applyLogo(S['business.logo_url']); const a = ACCENTS[S['look.accent']] || ACCENTS.sogo; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
   const modern = S['look.style'] !== 'classic'; document.body.classList.toggle('modern', modern); try { localStorage.setItem('sogo_style', modern ? 'modern' : 'classic'); } catch (e) {} applyWording(); }
 /* ---- wording the admin can change on any page (Farm ERP style) ---- */
 const WORD_SEL = 'h1,h2,h3,label,th,nav.tabs a,.view-title .muted,summary b,p.muted,button.btn,a.btn';
@@ -349,6 +356,7 @@ const live = {
   reorder: () => q(sb.from('v_reorder').select('*')),
   addSupplierPayment: row => q(sb.from('supplier_payments').upsert(row, { onConflict: 'client_ref', ignoreDuplicates: true }).select('id')),
   settings: () => q(sb.from('app_settings').select('key,value')),
+  uploadLogo: async blob => { const path = `logo-${Date.now()}.png`; const up = await sb.storage.from('brand').upload(path, blob, { contentType: 'image/png', upsert: false }); if (up.error) throw up.error; return sb.storage.from('brand').getPublicUrl(path).data.publicUrl; },
   saveSettings: obj => q(sb.from('app_settings').upsert(Object.entries(obj).map(([key, value]) => ({ key, value, is_public: PUBLIC_SETTING(key) })), { onConflict: 'key' }).select('key')).then(r => { if (r.length !== Object.keys(obj).length) throw new Error('Not allowed for your role'); }),
   auditLog: () => q(sb.from('audit_log').select('*').order('at', { ascending: false }).limit(150)),
   addSupplier: row => q(sb.from('suppliers').insert(row).select('*')).then(r => r[0]),
@@ -359,7 +367,7 @@ const live = {
   addMenuItem: row => q(sb.from('menu_items').insert(row).select('*')).then(r => r[0]),
   addRecipeLine: row => q(sb.from('recipe_lines').insert(row).select('*')).then(r => r[0]),
   removeRecipeLine: (mid, rid) => q(sb.from('recipe_lines').delete().eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
-  backup: async () => { const T = ['app_settings','menu_items','raw_materials','recipe_lines','suppliers','expense_categories','orders','order_lines','receipts','stock_events','stock_takes','day_closes','expenses','budgets','report_recipients','role_permissions','staff_permissions']; const out = {}; for (const t of T) { const { data, error } = await sb.from(t).select('*'); out[t] = error ? { error: error.message } : data; } return out; },
+  backup: async () => { const T = ['app_settings','menu_items','raw_materials','recipe_lines','suppliers','expense_categories','orders','order_lines','receipts','stock_events','stock_takes','day_closes','expenses','budgets','report_recipients','role_permissions','staff_permissions']; const out = {}; for (const t of T) { const { data, error } = await sb.from(t === 'receipts' ? 'v_receipts' : t).select('*'); out[t] = error ? { error: error.message } : data; } return out; },
   staffPerms: () => q(sb.from('staff_permissions').select('*')),
   setRolePerm: (role, permission, on) => q(on ? sb.from('role_permissions').upsert({ role, permission }, { onConflict: 'role,permission', ignoreDuplicates: true }).select('role') : sb.from('role_permissions').delete().eq('role', role).eq('permission', permission).select('role')),
   setStaffPerm: (user_id, permission, v) => q(v === 'default' ? sb.from('staff_permissions').delete().eq('user_id', user_id).eq('permission', permission).select('user_id') : sb.from('staff_permissions').upsert({ user_id, permission, allowed: v === 'allow' }, { onConflict: 'user_id,permission' }).select('user_id')),
@@ -567,6 +575,7 @@ function makeDemo() {
       return { raw_material_id: m.id, name: m.name, category: m.category, unit: m.count_by, on_hand_now: x.on_hand_now, low_stock_level: x.low_stock_level, reorder_to: m.reorder_to || null, pack_name: m.pack_name, per_pack: m.per_pack, supplier_id: sid, supplier: sp2?.name || null, whatsapp: sp2?.whatsapp || null, phone: sp2?.phone || null, last_unit_cost: lr?.unit_cost ?? null, suggested_qty: Math.max(0, (m.reorder_to || x.low_stock_level * 2) - x.on_hand_now) }; }); },
     async addSupplierPayment(row) { if (!canDo('expenses')) throw new Error('Only people who record expenses can pay suppliers'); spays.push({ id: spays.length + 1, paid_on: today(), ...row }); },
     async settings() { return Object.entries(dset).map(([key, value]) => ({ key, value })); },
+    async uploadLogo(blob) { if (!canDo('admin_settings')) throw new Error('Only the owner changes the logo'); return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }); },
     async saveSettings(obj) { if (!canDo('admin_settings')) throw new Error('Only the owner changes admin settings'); Object.assign(dset, obj); audit.unshift(...Object.keys(obj).map(k => ({ id: audit.length + 1, at: new Date().toISOString(), user_id: 'demo', table_name: 'app_settings', action: 'UPDATE', row_id: k, old_row: null, new_row: { key: k, value: obj[k] } }))); },
     async auditLog() { return audit; },
     async addSupplier(row) { const r = { id: sup.length + 1, active: true, ...row }; sup.push(r); return r; },
@@ -1083,6 +1092,30 @@ async function drawMovements(mats) {
     ${rows.map(r => { const m = mat(r.raw_material_id); return `<tr><td>${fmtDate(r.day)}</td><td>${esc(m?.name)}</td><td>${esc(r.movement)}</td><td class="r num">${Number(r.qty_in) ? `<b style="color:var(--ok)">+${n2(r.qty_in)}</b>` : ''}</td><td class="r num">${Number(r.qty_out) ? `−${n2(r.qty_out)}` : ''}</td><td class="muted" style="font-size:14px">${esc(r.note || '')}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">Nothing moved in these days.</td></tr>'}
     ${rows.length && mvItem ? `<tr><td colspan="3"><b>Total</b></td><td class="r num"><b>+${n2(tin)}</b></td><td class="r num"><b>−${n2(tout)}</b></td><td>${esc(ul(mat(+mvItem)?.count_by))}</td></tr>` : ''}</tbody></table>
     <p class="muted" style="font-size:13px;margin:8px 0 0">Meat leaves stock when the manager takes it out of the fridge; drinks and other items leave as plates and drinks are sold.</p>`;
+}
+
+/* ---------- Logo: shrink, optionally clear a white background, trim, save as PNG ---------- */
+async function prepLogo(file, clearWhite) {
+  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('Choose a PNG, JPG or WebP picture');
+  if (file.size > 15e6) throw new Error('That picture is too big (over 15 MB)');
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 800 / Math.max(bmp.width, bmp.height)), W = Math.max(1, Math.round(bmp.width * k)), H = Math.max(1, Math.round(bmp.height * k));
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
+  x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, W, H); bmp.close && bmp.close();
+  const im = x.getImageData(0, 0, W, H), d = im.data;
+  if (clearWhite) { // clear near-white pixels joined to the edge, so white inside the logo stays
+    const near = i => d[i + 3] > 0 && d[i] > 228 && d[i + 1] > 228 && d[i + 2] > 228, seen = new Uint8Array(W * H), st = [];
+    for (let i = 0; i < W; i++) st.push(i, (H - 1) * W + i); for (let j = 0; j < H; j++) st.push(j * W, j * W + W - 1);
+    while (st.length) { const p = st.pop(); if (seen[p]) continue; seen[p] = 1; const i = p * 4; if (!near(i)) continue; d[i + 3] = 0; const px = p % W, py = (p / W) | 0;
+      if (px > 0) st.push(p - 1); if (px < W - 1) st.push(p + 1); if (py > 0) st.push(p - W); if (py < H - 1) st.push(p + W); }
+    for (let p = 0; p < W * H; p++) { const i = p * 4; if (!d[i + 3] || seen[p]) continue; const px = p % W, py = (p / W) | 0; // soften the edge
+      if ((px > 0 && !d[i - 1]) || (px < W - 1 && !d[i + 7]) || (py > 0 && !d[i - W * 4 + 3]) || (py < H - 1 && !d[i + W * 4 + 3])) { const wht = Math.min(d[i], d[i + 1], d[i + 2]); if (wht > 200) d[i + 3] = Math.round(d[i + 3] * (255 - wht) / 55); } } }
+  let x0 = W, y0 = H, x1 = -1, y1 = -1; for (let y = 0; y < H; y++) for (let x2 = 0; x2 < W; x2++) if (d[(y * W + x2) * 4 + 3] > 8) { if (x2 < x0) x0 = x2; if (x2 > x1) x1 = x2; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) throw new Error('The picture is empty after clearing the background. Untick "Remove a white background".');
+  x.putImageData(im, 0, 0); const pad = 4; x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+  const o = document.createElement('canvas'); o.width = x1 - x0 + 1; o.height = y1 - y0 + 1; o.getContext('2d').drawImage(c, x0, y0, o.width, o.height, 0, 0, o.width, o.height);
+  const blob = await new Promise(r => o.toBlob(r, 'image/png')); if (!blob) throw new Error('Could not prepare the picture');
+  return { blob, url: o.toDataURL('image/png'), w: o.width, h: o.height };
 }
 
 /* ---------- Items (like Zoho Items) ---------- */
@@ -1664,11 +1697,30 @@ VIEWS.admin = async () => {
   }
   if (sec === 'business') {
     const F = [['business.name','Business name'],['business.short_name','Short name (logo)'],['business.tagline','One line about you'],['business.phone','Phone number'],['business.whatsapp','WhatsApp number (for orders)'],['business.email','Email'],['business.address','Street address'],['business.area','Area and city'],['business.maps_link','Google Maps link'],['business.facebook','Facebook page link'],['business.instagram','Instagram link'],['site.hero_title','Website headline'],['site.hero_text','Line under the headline'],['site.notice','Notice bar on the website (leave empty for none)']];
-    box(`<form class="card grid" id="f-biz" style="max-width:760px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">${F.map(([k, l]) => `<div${k.startsWith('site.') ? ' style="grid-column:1/-1"' : ''}><label for="b-${k}">${l}</label><input id="b-${k}" data-biz="${k}" maxlength="${k.includes('link') || k.includes('facebook') || k.includes('instagram') ? 300 : 160}" value="${esc(S[k] || '')}"${k.includes('phone') || k.includes('whatsapp') ? ' inputmode="tel" placeholder="0771 234 567"' : ''}></div>`).join('')}</div>
+    const curLogo = okLogo(S['business.logo_url']) ? S['business.logo_url'] : 'logo.png', custom = okLogo(S['business.logo_url']);
+    box(`<section class="card grid" id="logo-card" style="max-width:760px;margin-bottom:14px;gap:10px"><h2 style="font-size:24px">Logo</h2>
+      <p class="muted" style="margin:0;font-size:14px">Shows on the website, the till, the sign-in page and the browser tab. A PNG with a see-through background looks best. A photo or JPG works too: tick "Remove a white background".</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px">
+        <figure style="margin:0"><div style="height:150px;border-radius:12px;display:grid;place-items:center;padding:10px;background:repeating-conic-gradient(#ECEEE8 0 25%,#fff 0 50%) 0/18px 18px;border:1px solid var(--line)"><img id="lg-a" src="${esc(curLogo)}" alt="Logo on a light background" style="max-height:130px;max-width:100%;object-fit:contain"></div><figcaption class="muted" style="font-size:13px;margin-top:4px">On a light page</figcaption></figure>
+        <figure style="margin:0"><div style="height:150px;border-radius:12px;display:grid;place-items:center;padding:10px;background:linear-gradient(120deg,var(--deep),var(--cobalt-d) 55%,var(--cobalt))"><span class="logo-badge" style="padding:6px 10px"><img id="lg-b" src="${esc(curLogo)}" alt="Logo in the till header" style="max-height:90px;max-width:160px;object-fit:contain;display:block"></span></div><figcaption class="muted" style="font-size:13px;margin-top:4px">In the till header</figcaption></figure>
+      </div>
+      <p id="lg-state" style="margin:0;font-weight:600">${custom ? 'Using your uploaded logo.' : 'Using the original SOGO logo.'}</p>
+      <div><label for="lg-file">Choose a new logo</label><input id="lg-file" type="file" accept="image/png,image/jpeg,image/webp"></div>
+      <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:500"><input type="checkbox" id="lg-white" style="width:22px;min-height:22px">Remove a white background</label>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" id="lg-save" disabled>Save logo</button><button class="btn ghost hidden" id="lg-undo" type="button">Keep the current one</button>${custom ? '<button class="btn ghost" id="lg-reset" type="button">Use the original SOGO logo</button>' : ''}</div>
+    </section>
+    <form class="card grid" id="f-biz" style="max-width:760px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">${F.map(([k, l]) => `<div${k.startsWith('site.') ? ' style="grid-column:1/-1"' : ''}><label for="b-${k}">${l}</label><input id="b-${k}" data-biz="${k}" maxlength="${k.includes('link') || k.includes('facebook') || k.includes('instagram') ? 300 : 160}" value="${esc(S[k] || '')}"${k.includes('phone') || k.includes('whatsapp') ? ' inputmode="tel" placeholder="0771 234 567"' : ''}></div>`).join('')}</div>
       <p class="muted" style="margin:0;font-size:14px">These show on the customer website straight away: phone, WhatsApp, address, map link, headline and notice.</p><button class="btn">Save</button></form>`);
     $('f-biz').onsubmit = e => { e.preventDefault(); const o = {}; let bad = '';
       document.querySelectorAll('[data-biz]').forEach(i => { const v = i.value.trim(); o[i.dataset.biz] = v; if (/link|facebook|instagram/.test(i.dataset.biz) && v && !/^https:\/\//.test(v)) bad = 'Links must start with https://'; if (/phone|whatsapp/.test(i.dataset.biz) && v && !/^\+?[0-9 ]{9,16}$/.test(v)) bad = 'Check the phone and WhatsApp numbers'; });
       if (!o['business.name']) bad = 'Fill in the business name'; if (bad) return toast(bad); save(o, 'Saved. The website shows it now.'); };
+    let lg = null; const lgShow = (src, msg) => { $('lg-a').src = src; $('lg-b').src = src; $('lg-state').textContent = msg; };
+    const lgPrep = async () => { const f = $('lg-file').files[0]; if (!f) return; try { lgShow(curLogo, 'Preparing…'); lg = await prepLogo(f, $('lg-white').checked); lgShow(lg.url, `New logo, not saved yet (${lg.w} × ${lg.h}). Check how it looks, then press Save logo.`); $('lg-save').disabled = false; $('lg-undo').classList.remove('hidden'); } catch (err) { lg = null; $('lg-save').disabled = true; lgShow(curLogo, err.message || String(err)); } };
+    $('lg-file').onchange = lgPrep; $('lg-white').onchange = lgPrep;
+    $('lg-undo').onclick = () => { lg = null; $('lg-file').value = ''; $('lg-save').disabled = true; $('lg-undo').classList.add('hidden'); lgShow(curLogo, custom ? 'Using your uploaded logo.' : 'Using the original SOGO logo.'); };
+    $('lg-save').onclick = async () => { if (!lg) return; $('lg-save').disabled = true; $('lg-state').textContent = 'Saving…';
+      try { const url = await api.uploadLogo(lg.blob); await save({ 'business.logo_url': url }, 'Logo saved. The website and every till show it now.'); VIEWS.admin(); } catch (err) { $('lg-save').disabled = false; $('lg-state').textContent = 'Not saved: ' + errMsg(err); } };
+    if ($('lg-reset')) $('lg-reset').onclick = async () => { await save({ 'business.logo_url': '' }, 'Back to the original SOGO logo'); VIEWS.admin(); };
   }
   if (sec === 'hours') {
     const D = [['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']]; const h = S['business.hours'] || {};

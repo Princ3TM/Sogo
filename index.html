@@ -38,8 +38,8 @@
   }
   </script>
 
-  <link rel="icon" type="image/png" href="favicon-64.png" />
-  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="favicon-64.png" data-logo-icon />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" data-logo-icon />
   <meta name="theme-color" content="#E3120B" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -105,7 +105,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   <header class="sticky top-0 z-40 enamel-header">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <a href="#top" class="flex items-center gap-2.5 min-w-0 shrink-0">
-        <img src="logo.png" alt="SOGO logo" width="40" height="52" style="height:58px;width:auto;flex:none" />
+        <img src="logo.png" data-logo alt="SOGO logo" width="40" height="52" style="height:58px;width:auto;max-width:140px;object-fit:contain;flex:none" />
         <span class="min-w-0 leading-none">
           <span class="block font-display font-black text-[28px] text-terracotta whitespace-nowrap">SOGO</span>
           <span class="block text-[13px] font-semibold text-espresso/75 whitespace-nowrap mt-0.5">Sadza on the Go</span>
@@ -268,7 +268,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   <footer class="bg-cobaltDeep text-bone/90 py-8 px-4 border-t-4" style="border-top:4px solid #F57C1F">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
       <div class="text-center sm:text-left">
-        <span style="display:inline-block;background:#fff;border-radius:16px;padding:6px 10px;margin-bottom:6px"><img src="logo.png" alt="SOGO, Sadza on the Go" style="height:84px;width:auto" /></span><p class="text-bone/85 mt-1">Sadza on the Go</p>
+        <span style="display:inline-block;background:#fff;border-radius:16px;padding:6px 10px;margin-bottom:6px"><img src="logo.png" data-logo alt="SOGO, Sadza on the Go" style="height:84px;width:auto;max-width:220px;object-fit:contain" /></span><p class="text-bone/85 mt-1">Sadza on the Go</p>
         <p class="text-bone/75" id="footer-address"><span data-fill="address"></span>, Eastlea, Harare</p>
       </div>
       <div class="text-center sm:text-right">
@@ -517,6 +517,9 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
     let settingsReady = false;
     function applySettings() {
       const g = k => SITE[k];
+      const lu = g('business.logo_url'), okL = typeof lu === 'string' && lu.startsWith(SUPABASE_URL + '/storage/v1/object/public/brand/');
+      document.querySelectorAll('img[data-logo]').forEach(i => { const want = okL ? lu : 'logo.png'; if (i.getAttribute('src') !== want) i.src = want; });
+      document.querySelectorAll('link[data-logo-icon]').forEach(l => { l.href = okL ? lu : (l.rel === 'icon' ? 'favicon-64.png' : 'apple-touch-icon.png'); });
       WHATSAPP_NUMBER = waDigits(g('business.whatsapp')); PHONE_DISPLAY = String(g('business.phone') || g('business.whatsapp') || ''); STREET_ADDRESS = String(g('business.address') || '');
       const area = String(g('business.area') || 'Eastlea, Harare');
       document.querySelectorAll('[data-fill="phone"]').forEach(el => { el.textContent = PHONE_DISPLAY || 'Phone number to be added'; });
