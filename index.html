@@ -1105,7 +1105,7 @@ ${o.pieces}
       switch (action) {
         case 'open-cart': openCart(); break;
         case 'close-cart': closeCart(); break;
-        case 'open-admin': openAdmin(); break;
+        case 'open-admin': if (location.protocol === 'https:' && !/claude/.test(location.hostname)) location.href = 'till/'; else openAdmin(); break;
         case 'close-admin': closeAdmin(); break;
         case 'hero-prev': goToHero(heroIndex - 1); break;
         case 'hero-next': goToHero(heroIndex + 1); break;
@@ -1169,6 +1169,7 @@ ${o.pieces}
       settingsReady = true;
       renderAll();
       fetchSettings();
+      if (location.hash === '#menu-admin') { history.replaceState(null, '', location.pathname); openAdmin(); }
       initScrollEffects();
       fetchMenu();
       window.claude?.hot?.snapshot?.(() => ({ cart, orderMode, notes: $('cart-notes').value }));
