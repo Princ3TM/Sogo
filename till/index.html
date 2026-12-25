@@ -4,12 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SOGO till and back office</title>
+<link rel="icon" type="image/png" href="favicon-64.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#E3120B">
 <meta name="claude:search" content="A point-of-sale and back-office app for a small sadza restaurant and bar. Staff sign in by role to ring up orders, send them to the kitchen, take cash, EcoCash, Swipe or ZiG, track meat and beer stock including empties, close the day and read reports. Enamel-white and cobalt-blue design with bold condensed headings; includes a demo mode with sample data.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800;900&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#F7F7F3;--card:#fff;--ink:#17191E;--muted:#5d6270;--line:#E2E5DE;--cobalt:#2448B8;--cobalt-d:#1A3592;--deep:#10266A;--maize:#F4B93A;--chilli:#C7361F;--sand:#ECEEE8;--ok:#1F7A45;color-scheme:light}
+:root{--bg:#F7F7F3;--card:#fff;--ink:#17191E;--muted:#5d6270;--line:#E2E5DE;--cobalt:#E3120B;--cobalt-d:#A10D07;--deep:#141414;--maize:#F57C1F;--chilli:#C7361F;--sand:#ECEEE8;--ok:#1F7A45;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
 html:has(body.modern){background:#F3F5FB}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
@@ -47,14 +50,14 @@ td.r,th.r{text-align:right}
 body.modern{min-height:100svh;--bg:#F3F5FB;--line:#E3E7F1;background:radial-gradient(1100px 560px at 105% -10%,color-mix(in srgb,var(--cobalt) 16%,transparent),transparent 62%),radial-gradient(900px 520px at -15% 110%,color-mix(in srgb,var(--maize) 18%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
 body.modern .btn:not(.ghost):not(.maize):not(.danger){background:linear-gradient(135deg,var(--cobalt),var(--deep));box-shadow:0 8px 18px -10px var(--cobalt)}
 body.modern .btn:not(.ghost):not(.maize):not(.danger):hover{filter:brightness(1.1)}
-body.modern .btn.maize{background:linear-gradient(135deg,#FAD26A,#F0902A);color:#2B1700;box-shadow:0 8px 18px -10px #F0902A}
-body.modern .btn.ghost{background:rgba(255,255,255,.85);border-color:rgba(16,38,106,.12)}
-body.modern .card{border-color:rgba(16,38,106,.07);border-radius:20px;box-shadow:0 1px 2px rgba(16,38,106,.05),0 14px 34px -18px rgba(16,38,106,.3)}
-body.modern .view-title h1{background:linear-gradient(100deg,var(--deep),var(--cobalt) 55%,color-mix(in srgb,var(--cobalt) 55%,#9B6BFF));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
-body.modern input,body.modern select,body.modern textarea{border-color:rgba(16,38,106,.14);border-radius:12px}
+body.modern .btn.maize{background:linear-gradient(135deg,#FF9A3D,#E3120B);color:#fff;box-shadow:0 8px 18px -10px #E3120B}
+body.modern .btn.ghost{background:rgba(255,255,255,.85);border-color:rgba(20,20,20,.12)}
+body.modern .card{border-color:rgba(20,20,20,.07);border-radius:20px;box-shadow:0 1px 2px rgba(20,20,20,.05),0 14px 34px -18px rgba(20,20,20,.3)}
+body.modern .view-title h1{background:linear-gradient(100deg,var(--deep),var(--cobalt) 55%,color-mix(in srgb,var(--cobalt) 55%,#F57C1F));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
+body.modern input,body.modern select,body.modern textarea{border-color:rgba(20,20,20,.14);border-radius:12px}
 body.modern input:focus,body.modern select:focus,body.modern textarea:focus{outline:none;border-color:var(--cobalt);box-shadow:0 0 0 4px color-mix(in srgb,var(--cobalt) 18%,transparent)}
-body.modern .tile{border-color:transparent;box-shadow:0 1px 2px rgba(16,38,106,.06),0 10px 24px -16px rgba(16,38,106,.35);transition:transform .15s,box-shadow .15s}
-body.modern .tile:hover{transform:translateY(-2px);box-shadow:0 16px 30px -16px rgba(16,38,106,.45)}
+body.modern .tile{border-color:transparent;box-shadow:0 1px 2px rgba(20,20,20,.06),0 10px 24px -16px rgba(20,20,20,.35);transition:transform .15s,box-shadow .15s}
+body.modern .tile:hover{transform:translateY(-2px);box-shadow:0 16px 30px -16px rgba(20,20,20,.45)}
 body.modern th{color:#6b7286}
 body.editing [data-wo]{outline:2px dashed var(--maize);outline-offset:2px;cursor:text;border-radius:4px}
 body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,transparent)}
@@ -69,7 +72,7 @@ body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,trans
 
 <style>
 #signin{min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--deep)}
-body.modern #signin{background:radial-gradient(800px 500px at 90% 0%,color-mix(in srgb,#9B6BFF 45%,transparent),transparent 60%),radial-gradient(700px 500px at 0% 100%,color-mix(in srgb,var(--maize) 40%,transparent),transparent 60%),linear-gradient(135deg,var(--deep),var(--cobalt))}
+body.modern #signin{background:radial-gradient(800px 500px at 90% 0%,color-mix(in srgb,#F57C1F 45%,transparent),transparent 60%),radial-gradient(700px 500px at 0% 100%,color-mix(in srgb,var(--maize) 40%,transparent),transparent 60%),linear-gradient(135deg,var(--deep),var(--cobalt))}
 body.modern #signin .box{box-shadow:0 30px 60px -20px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.6)}
 #signin .box{background:var(--bg);border-radius:22px;padding:28px;width:100%;max-width:420px;box-shadow:0 0 0 10px var(--cobalt)}
 .brand{display:flex;align-items:center;gap:10px}
@@ -79,7 +82,7 @@ body.modern #signin .box{box-shadow:0 30px 60px -20px rgba(0,0,0,.55);border:1px
 </style>
 <section id="signin">
   <div class="box grid">
-    <div class="brand"><span class="disc">SG</span><div><b>SOGO</b><div class="muted" style="font-size:14px">Till and back office</div></div></div>
+    <div class="brand" style="flex-direction:column;text-align:center;gap:4px"><img src="logo.png" alt="SOGO, Sadza on the Go" style="height:130px;width:auto"><div class="muted" style="font-size:15px;font-weight:600">Till and back office</div></div>
     <form id="signin-form" class="grid" novalidate>
       <div><label for="si-email">Mobile number or email</label><input id="si-email" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="0771 234 567"></div>
       <div><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"><label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:8px 0 0"><input type="checkbox" id="si-show" style="width:20px;min-height:20px"> Show password</label></div>
@@ -109,17 +112,18 @@ body.modern #signin .box{box-shadow:0 30px 60px -20px rgba(0,0,0,.55);border:1px
 
 <style>
 #app header{position:sticky;top:0;z-index:20;background:var(--deep);color:#fff}
-body.modern #app header{background:linear-gradient(115deg,var(--deep) 0%,var(--cobalt) 72%,color-mix(in srgb,var(--cobalt) 70%,#9B6BFF) 100%);box-shadow:0 10px 30px -18px rgba(0,0,0,.6)}
+body.modern #app header{background:linear-gradient(115deg,var(--deep) 0%,var(--cobalt) 72%,color-mix(in srgb,var(--cobalt) 70%,#F57C1F) 100%);box-shadow:0 10px 30px -18px rgba(0,0,0,.6)}
 body.modern nav.tabs a[aria-current=page]{box-shadow:0 6px 16px -8px rgba(0,0,0,.45)}
 #app header .top{max-width:1320px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 #app header .brand .disc{width:38px;height:38px;border-width:3px;font-size:14px}
 #app header .brand b{color:#fff;font-size:26px}
+.logo-badge{background:#fff;border-radius:12px;padding:3px 6px;flex:none;box-shadow:0 4px 12px -6px rgba(0,0,0,.5)}
 #sync{min-height:36px;border-radius:18px;border:0;padding:0 12px;font-weight:700;font-size:13px;background:#e1f2e7;color:var(--ok);white-space:nowrap}
 #sync.off{background:var(--maize);color:var(--ink)}#sync.bad{background:#fbe5e0;color:var(--chilli)}
 #demo-flag{background:var(--maize);color:var(--ink);font-size:13px;font-weight:700;padding:3px 10px;border-radius:20px;white-space:nowrap}
 @media(max-width:640px){#who{display:none}#demo-flag .long{display:none}}
 .orderbar{display:none}
-@media(max-width:860px){.orderbar{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:30;justify-content:space-between;align-items:center;min-height:56px;padding:0 18px;border-radius:16px;border:0;background:var(--deep);color:#fff;font-weight:700;font-size:17px;box-shadow:0 10px 30px rgba(16,38,106,.35)}}
+@media(max-width:860px){.orderbar{display:flex;position:fixed;left:12px;right:12px;bottom:12px;z-index:30;justify-content:space-between;align-items:center;min-height:56px;padding:0 18px;border-radius:16px;border:0;background:var(--deep);color:#fff;font-weight:700;font-size:17px;box-shadow:0 10px 30px rgba(20,20,20,.35)}}
 nav.tabs{max-width:1320px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
 nav.tabs a{flex:none;color:#cfd6ee;text-decoration:none;font-weight:700;padding:9px 14px;border-radius:10px;min-height:44px;display:flex;align-items:center}
 nav.tabs a[aria-current=page]{background:#fff;color:var(--deep)}
@@ -130,7 +134,7 @@ main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
 <div id="app" class="hidden">
   <header>
     <div class="top">
-      <div class="brand"><span class="disc">SG</span><b>SOGO</b> <span id="demo-flag" class="hidden">Demo<span class="long">: sample data, not saved</span></span></div>
+      <div class="brand"><span class="logo-badge"><img src="logo.png" alt="SOGO" style="height:40px;width:auto;display:block"></span><b>SOGO</b> <span id="demo-flag" class="hidden">Demo<span class="long">: sample data, not saved</span></span></div>
       <div class="row" style="gap:8px"><button id="sync" type="button" class="hidden"></button><span id="who" style="font-size:14px;color:#cfd6ee"></span><button class="btn small ghost" id="signout">Sign out</button></div>
     </div>
     <nav class="tabs" id="tabs" aria-label="Sections"></nav>
@@ -140,7 +144,7 @@ main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
 
 <!-- payment dialog -->
 <style>
-.modal{position:fixed;inset:0;z-index:50;background:rgba(16,38,106,.55);display:grid;place-items:center;padding:16px}
+.modal{position:fixed;inset:0;z-index:50;background:rgba(20,20,20,.55);display:grid;place-items:center;padding:16px}
 .modal .box{background:var(--bg);border-radius:20px;padding:20px;width:100%;max-width:440px;max-height:92svh;overflow:auto}
 .paygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .paygrid button[aria-pressed=true]{background:var(--deep);color:#fff;border-color:var(--deep)}
@@ -242,14 +246,14 @@ const SETTING_DEFAULTS = {
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
   'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15,
-  'look.accent': 'cobalt', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
+  'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
 };
 const PUBLIC_SETTING = k => k.startsWith('business.') || k.startsWith('site.');
 let S = { ...SETTING_DEFAULTS };
 const on = k => S[k] !== false;
 const w = t => t;
-const ACCENTS = { cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
-function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.cobalt; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
+const ACCENTS = { sogo: ['SOGO red and flame', '#E3120B', '#A10D07', '#141414'], cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
+function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.sogo; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
   const modern = S['look.style'] !== 'classic'; document.body.classList.toggle('modern', modern); try { localStorage.setItem('sogo_style', modern ? 'modern' : 'classic'); } catch (e) {} applyWording(); }
 /* ---- wording the admin can change on any page (Farm ERP style) ---- */
 const WORD_SEL = 'h1,h2,h3,label,th,nav.tabs a,.view-title .muted,summary b,p.muted,button.btn,a.btn';
@@ -785,7 +789,7 @@ VIEWS.till = () => {
     .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
     .tile{min-height:96px;border-radius:14px;border:2px solid var(--line);background:#fff;text-align:left;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
     .tile:hover{border-color:var(--cobalt)}
-    .tile.drink{background:#eef1fb}
+    .tile.drink{background:#FFF3EA}
     .tile b{font-size:16px;line-height:1.2}
     .tile .num{font-weight:700;color:var(--cobalt)}
     .tile:disabled{opacity:.45}
