@@ -327,7 +327,8 @@
           <label class="block text-sm font-semibold text-espresso/85" for="staff-email">Mobile number or email</label>
           <input id="staff-email" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="0771 234 567" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-base outline-none" />
           <label class="block text-sm font-semibold text-espresso/85" for="staff-password">Password</label>
-          <input id="staff-password" type="password" autocomplete="current-password" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-base outline-none" />
+          <input id="staff-password" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" required class="w-full rounded-xl border border-espresso/20 bg-white px-3 py-2.5 text-base outline-none" />
+          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin:0"><input type="checkbox" id="staff-show" style="width:20px;height:20px"> Show password</label>
           <p id="signin-msg" class="text-sm text-chilli font-semibold hidden" role="alert"></p>
           <button id="signin-btn" type="submit" class="w-full rounded-full bg-terracotta py-3 text-sm font-semibold text-bone hover:bg-terracottaDark transition whitespace-nowrap">Sign in</button>
         </form>
@@ -879,6 +880,7 @@ ${o.pieces}
       if (staff) afterSignIn(); else { showSignIn(''); $('staff-email').focus(); }
     }
     const closeAdmin = () => { $('admin-modal').classList.add('hidden'); };
+    $('staff-show').addEventListener('change', (e) => { $('staff-password').type = e.target.checked ? 'text' : 'password'; });
     $('admin-signin-view').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!sb) { showSignIn(OFFLINE_MSG); return; }

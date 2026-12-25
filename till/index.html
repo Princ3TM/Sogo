@@ -63,7 +63,7 @@ td.r,th.r{text-align:right}
     <div class="brand"><span class="disc">SG</span><div><b>SOGO</b><div class="muted" style="font-size:14px">Till and back office</div></div></div>
     <form id="signin-form" class="grid" novalidate>
       <div><label for="si-email">Mobile number or email</label><input id="si-email" type="text" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="0771 234 567"></div>
-      <div><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password"></div>
+      <div><label for="si-pass">Password</label><input id="si-pass" type="password" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false"><label style="display:flex;gap:8px;align-items:center;font-weight:500;margin:8px 0 0"><input type="checkbox" id="si-show" style="width:20px;min-height:20px"> Show password</label></div>
       <p id="si-msg" class="hidden" role="alert" style="margin:0;color:var(--chilli);font-weight:600"></p>
       <button class="btn" type="submit" id="si-btn">Sign in</button>
     </form>
@@ -586,6 +586,7 @@ async function enter() {
   drawSync(); flush();
   route();
 }
+$('si-show').onchange = e => { $('si-pass').type = e.target.checked ? 'text' : 'password'; };
 $('signin-form').addEventListener('submit', async e => {
   e.preventDefault();
   if (!sb) { showSignin("Can't reach the SOGO server from here. Use the sample data below, or open the app from its live address."); return; }
