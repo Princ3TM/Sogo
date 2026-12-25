@@ -286,14 +286,14 @@ const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timed? ?ou
 const CONTAINER = { returnable: 'Returnable glass (deposit)', nrb: 'Non-returnable glass (NRB)', pet: 'Plastic (PET)', can: 'Can', none: 'Not a bottle' };
 const PERMS = [['take_orders','Ring up orders on the till','Till'],['take_payment','Take payment','Till'],['void_orders','Void orders','Till'],['deposit_refund','Pay back bottle deposits','Till'],['mark_ready','Mark orders ready or served','Orders'],
   ['record_deliveries','Record deliveries in','Stock'],['issue_to_kitchen','Take meat out of the fridge','Stock'],['record_waste','Record waste, breakage, flats and empties','Stock'],['stock_take','Do stock takes and counts','Stock'],['sign_off_stock','Sign off stock takes','Stock'],['adjust_stock','Correct stock (opening stock, mistakes)','Stock'],
-  ['close_day','Cash up and close the day','Money'],['sign_off_day','Sign off the day','Money'],['expenses','Record expenses','Money'],['view_reports','See reports','Money'],['edit_menu','Change menu, prices, recipes and stock items','Setup'],['admin_settings','Change admin settings (switches, business details, lists, locks)','Setup'],['see_costs','See purchase prices, costs, profit and stock values','Items'],['see_stock','See how much stock is left','Items'],['see_sale_prices','See selling prices on the Items page','Items']].map(([key, label, area]) => ({ key, label, area }));
-const ROLE_DEFAULTS = { manager: PERMS.map(p => p.key).filter(k => k !== 'admin_settings'), till: ['take_orders','take_payment','deposit_refund','mark_ready','close_day','see_sale_prices'], kitchen: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock'], bar: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock','see_sale_prices'] };
+  ['close_day','Cash up and close the day','Money'],['sign_off_day','Sign off the day','Money'],['expenses','Record expenses','Money'],['view_reports','See reports','Money'],['edit_menu','Change menu, prices, recipes and stock items','Setup'],['admin_settings','Change admin settings (switches, business details, lists, locks)','Setup'],['see_costs','See purchase prices, costs, profit and stock values','Items'],['see_stock','See how much stock is left','Items'],['see_sale_prices','See selling prices on the Items page','Items'],['staff_records','See and change staff records, the daily register and advances','Staff & payroll'],['payroll','Prepare payroll and payslips','Staff & payroll'],['payroll_approve','Approve and pay payroll, change tax tables','Staff & payroll'],['accounts','See the books: ledger, profit and loss, balance sheet','Accounting'],['journals','Post journals, move money between accounts, pay tax and levies','Accounting']].map(([key, label, area]) => ({ key, label, area }));
+const ROLE_DEFAULTS = { manager: PERMS.map(p => p.key).filter(k => !['admin_settings','payroll_approve'].includes(k)), till: ['take_orders','take_payment','deposit_refund','mark_ready','close_day','see_sale_prices'], kitchen: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock'], bar: ['mark_ready','record_deliveries','record_waste','stock_take','see_stock','see_sale_prices'] };
 const SETTING_DEFAULTS = {
   'business.name': 'Sadza on the Go', 'business.short_name': 'SOGO', 'business.tagline': 'Traditional Zimbabwean food & bar', 'business.phone': '', 'business.whatsapp': '', 'business.email': '',
   'business.address': '', 'business.logo_url': '', 'business.area': 'Eastlea, Harare', 'business.maps_link': '', 'business.facebook': '', 'business.instagram': '',
   'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
-  'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
+  'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
   'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10,
   'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
@@ -396,6 +396,41 @@ const live = {
   updateMenu: (id, patch) => q(sb.from('menu_items').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
   updateRecipe: (mid, rid, qty) => q(sb.from('recipe_lines').update({ qty_per_plate: qty, is_estimate: false }).eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')),
   listStaff: () => q(sb.rpc('list_staff')),
+  employees: () => q(sb.from('employees').select('*').order('full_name')),
+  addEmployee: row => q(sb.from('employees').insert(row).select('*')).then(r => r[0]),
+  updateEmployee: (id, patch) => q(sb.from('employees').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  register: (from, to) => q(sb.from('staff_register').select('*').gte('day', from).lte('day', to)),
+  saveRegister: rows => q(sb.from('staff_register').upsert(rows, { onConflict: 'employee_id,day' }).select('id')),
+  clearRegister: (eid, day) => q(sb.from('staff_register').delete().eq('employee_id', eid).eq('day', day).select('id')),
+  advances: () => q(sb.from('staff_advances').select('*').order('given_on', { ascending: false }).limit(300)),
+  advanceBalances: () => q(sb.from('v_staff_advances').select('*')),
+  addAdvance: row => q(sb.from('staff_advances').insert({ ...row, recorded_by: staff.id }).select('id')),
+  taxTables: () => q(sb.from('payroll_tax_tables').select('*').order('effective_from', { ascending: false })),
+  setTaxTable: (from, bands, note) => q(sb.rpc('set_tax_table', { p_from: from, p_bands: bands, p_note: note })),
+  payrollRuns: () => q(sb.from('payroll_runs').select('*').order('month', { ascending: false })),
+  payslips: run => q(sb.from('payslips').select('*').eq('run_id', run)),
+  createPayroll: month => q(sb.rpc('create_payroll_run', { p_month: month })),
+  recalcPayroll: id => q(sb.rpc('recalculate_payroll', { p_run: id })),
+  setPayslipExtras: (id, oe, od, note, adv) => q(sb.rpc('set_payslip_extras', { p_id: id, p_other_earnings: oe, p_other_deductions: od, p_note: note, p_advance: adv })),
+  approvePayroll: id => q(sb.rpc('approve_payroll', { p_run: id })),
+  reopenPayroll: id => q(sb.rpc('reopen_payroll', { p_run: id })),
+  payPayroll: (id, method, day) => q(sb.rpc('pay_payroll', { p_run: id, p_method: method, p_paid_on: day })),
+  glAccounts: () => q(sb.from('gl_accounts').select('*').order('code')),
+  addGlAccount: row => q(sb.from('gl_accounts').insert(row).select('*')).then(r => r[0]),
+  updateGlAccount: (id, patch) => q(sb.from('gl_accounts').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  glLines: (from, to) => q(sb.rpc('gl_lines', { p_from: from, p_to: to })),
+  trialBalance: to => q(sb.rpc('trial_balance', { p_to: to })),
+  pnl: (from, to) => q(sb.rpc('profit_and_loss', { p_from: from, p_to: to })),
+  balanceSheet: to => q(sb.rpc('balance_sheet', { p_to: to })),
+  journals: () => q(sb.from('journals').select('*, journal_lines(*)').order('entry_date', { ascending: false }).order('id', { ascending: false }).limit(200)),
+  saveJournal: async (j, lines) => { const r = await q(sb.from('journals').insert({ ...j, created_by: staff.id }).select('id')); const id = r[0].id;
+    try { await q(sb.from('journal_lines').insert(lines.map(l => ({ ...l, journal_id: id }))).select('id')); } catch (e) { await sb.from('journals').delete().eq('id', id); throw e; } return id; },
+  postJournal: id => q(sb.rpc('post_journal', { p_id: id })),
+  deleteJournal: id => q(sb.from('journals').delete().eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Only a draft can be removed'); }),
+  taxPayments: () => q(sb.from('tax_payments').select('*').order('paid_on', { ascending: false }).limit(100)),
+  addTaxPayment: row => q(sb.from('tax_payments').insert({ ...row, recorded_by: staff.id }).select('id')),
+  transfers: () => q(sb.from('money_transfers').select('*').order('moved_on', { ascending: false }).limit(100)),
+  addTransfer: row => q(sb.from('money_transfers').insert({ ...row, recorded_by: staff.id }).select('id')),
   rolePerms: () => q(sb.from('role_permissions').select('*')),
   supplierBalances: () => q(sb.from('v_supplier_balances').select('*').order('name')),
   supplierStatement: id => q(sb.from('v_supplier_statement').select('*').eq('supplier_id', id).order('day').order('created_at')),
@@ -637,6 +672,7 @@ function makeDemo() {
     async addRecipient(row) { if (staff.role !== 'owner') throw new Error('Only the owner sets who gets reports'); recips.push({ id: recips.length + 1, active: true, ...row }); },
     async removeRecipient(id) { const i = recips.findIndex(r => r.id === id); if (i >= 0) recips.splice(i, 1); },
     async createStaff(login, name, role, active, pw) { const em = loginEmail(login); const s = staffList.find(x => x.email.toLowerCase() === em); if (!s && !pw) return 'needs_password'; if (s) { Object.assign(s, { full_name: name, role, active }); return 'updated'; } staffList.push({ user_id: 'u' + staffList.length, email: em, full_name: name, role, active, last_sign_in_at: null }); return 'created'; },
+    ...demoBooks(() => ({ receipts, spays, expenses, closes, cats, sup, mats, D })),
     async assignStaff(email, name, role, active) { const s = staffList.find(x => x.email.toLowerCase() === email.toLowerCase()); if (!s) return 'no_account'; Object.assign(s, { full_name: name, role, active }); return 'ok'; }
   };
   return D;
@@ -766,17 +802,33 @@ const TABS = [ // shown when the person's role is listed, or they have one of th
   { id: 'expenses', label: 'Expenses', roles: [], need: ['expenses'] },
   { id: 'items', label: 'Items', roles: ['owner','manager'], need: ['edit_menu','see_costs','see_stock','see_sale_prices'] },
   { id: 'menu', label: 'Menu & recipes', roles: [], need: ['edit_menu'] },
-  { id: 'staff', label: 'Staff', roles: ['owner'], need: [] },
-  { id: 'admin', label: 'Admin', roles: [], need: ['admin_settings'] }
+  { id: 'employees', label: 'Staff', roles: [], need: ['staff_records','payroll','payroll_approve'] },
+  { id: 'register', label: 'Daily register', roles: [], need: ['staff_records'] },
+  { id: 'advances', label: 'Advances & loans', roles: [], need: ['staff_records'] },
+  { id: 'payroll', label: 'Payroll', roles: [], need: ['payroll','payroll_approve'] },
+  { id: 'pnl', label: 'Profit and loss', roles: [], need: ['accounts'] },
+  { id: 'bsheet', label: 'Balance sheet', roles: [], need: ['accounts'] },
+  { id: 'ledger', label: 'Trial balance & ledger', roles: [], need: ['accounts'] },
+  { id: 'journals', label: 'Journals', roles: [], need: ['accounts','journals'] },
+  { id: 'cashbank', label: 'Cash, bank & tax', roles: [], need: ['accounts','journals'] },
+  { id: 'coa', label: 'Chart of accounts', roles: [], need: ['accounts','journals'] },
+  { id: 'admin', label: 'What SOGO uses', roles: [], need: ['admin_settings'] },
+  { id: 'settings', label: 'Settings', roles: [], need: ['admin_settings'] },
+  { id: 'look', label: 'Customisation', roles: [], need: ['admin_settings'] },
+  { id: 'staff', label: 'Users & roles', roles: ['owner'], need: [] },
+  { id: 'audit', label: 'Audit log & backup', roles: [], need: ['admin_settings'] }
 ];
 /* Menu groups, icons and one-line hints, like the Farm ERP. Order here is the order in the menu. */
 const NAV_GROUPS = [
   ['', ['till', 'orders', 'kitchen']],
   ['Stock', ['items', 'stock', 'stocktake', 'empties', 'suppliers']],
   ['Money', ['close', 'expenses', 'reports']],
-  ['Setup', ['menu', 'staff', 'admin']]
+  ['Staff & payroll', ['employees', 'register', 'advances', 'payroll']],
+  ['Accounting', ['pnl', 'bsheet', 'ledger', 'journals', 'cashbank', 'coa']],
+  ['Setup', ['menu']],
+  ['Admin', ['admin', 'settings', 'look', 'staff', 'audit']]
 ];
-const NAV_HINT = { till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'People, logins and what each one may do', admin: 'Switches, business details, logo, wording, lists' };
+const NAV_HINT = { till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'Logins, roles and what each person may do', admin: 'Switch parts of SOGO on or off', settings: 'Business details, logo, hours, money, alerts, payroll and tax, lists, month-end lock', look: 'Colours, style and wording', audit: 'Who changed what, backup and restore', employees: 'People, jobs, pay, start and end dates', register: 'Who came to work, absences and overtime', advances: 'Money given to staff and what is still owed', payroll: 'PAYE, NSSA, AIDS levy, NEC, payslips, approval', pnl: 'Sales, costs and profit for any period', bsheet: 'What SOGO owns and owes on a date', ledger: 'Every account and every entry', journals: 'Opening balances, owner money, corrections', cashbank: 'Money balances, move money, pay ZIMRA and NSSA', coa: 'The list of accounts' };
 const ICON_PATHS = {
   till: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
   orders: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -792,12 +844,25 @@ const ICON_PATHS = {
   menu: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   staff: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
   admin: '<path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>',
+  employees: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  register: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/>',
+  advances: '<path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z"/>',
+  payroll: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+  pnl: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>',
+  bsheet: '<path d="m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1ZM2 16l3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1ZM7 21h10M12 3v18M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2"/>',
+  ledger: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20M8 7h8M8 11h6"/>',
+  journals: '<path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+  cashbank: '<path d="M3 21h18M3 10h18M5 6l7-3 7 3M4 10v11M20 10v11M8 14v3M12 14v3M16 14v3"/>',
+  coa: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  look: '<circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.84-.44-1.13-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2z"/>',
+  audit: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
   more: '<path d="M4 6h16M4 12h16M4 18h16"/>', chev: '<path d="m6 9 6 6 6-6"/>'
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.more}</svg>`;
 // Phone bottom bar: the four screens each role uses most, plus Menu.
 const BOTTOM_PREF = { owner: ['till', 'orders', 'items', 'reports'], manager: ['till', 'orders', 'items', 'close'], till: ['till', 'orders', 'close'], kitchen: ['orders', 'kitchen', 'stock', 'stocktake'], bar: ['orders', 'stock', 'empties', 'stocktake'] };
-const BOTTOM_SHORT = { till: 'Till', orders: 'Orders', kitchen: 'Kitchen', items: 'Items', stock: 'Stock', stocktake: 'Count', empties: 'Empties', suppliers: 'Suppliers', close: 'Cash-up', expenses: 'Expenses', reports: 'Reports', menu: 'Menu items', staff: 'Staff', admin: 'Admin' };
+const BOTTOM_SHORT = { till: 'Till', orders: 'Orders', kitchen: 'Kitchen', items: 'Items', stock: 'Stock', stocktake: 'Count', empties: 'Empties', suppliers: 'Suppliers', close: 'Cash-up', expenses: 'Expenses', reports: 'Reports', menu: 'Menu items', staff: 'Users', admin: 'Admin', settings: 'Settings', employees: 'Staff', register: 'Register', payroll: 'Payroll', pnl: 'Profit', cashbank: 'Cash' };
 const FOLD_KEY = 'sogo_menu_folded';
 const getFolded = () => { try { const v = JSON.parse(localStorage.getItem(FOLD_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 const setFolded = v => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(v)); } catch (e) {} };
@@ -817,7 +882,7 @@ function renderNav(id, tabs) {
   $('bbar').innerHTML = bb.map(k => `<a href="#${k}" ${k === id ? 'aria-current="page"' : ''}>${icon(k)}<span>${esc(BOTTOM_SHORT[k] || w(ok.get(k).label))}</span></a>`).join('') + `<button type="button" data-open-menu aria-controls="side">${icon('more')}<span>Menu</span></button>`;
 }
 const openMenu = v => { document.body.classList.toggle('menu-open', v); $('menu-btn').setAttribute('aria-expanded', String(v)); if (v) setTimeout(() => { const a = $('tabs').querySelector('[aria-current=page]'); a && a.scrollIntoView({ block: 'nearest' }); }, 220); };
-const TAB_FEATURE = { kitchen: 'feature.kitchen_screen', stocktake: 'feature.stock_take', empties: 'feature.bar_empties', expenses: 'feature.expenses' };
+const TAB_FEATURE = { employees: 'feature.payroll', register: 'feature.payroll', advances: 'feature.payroll', payroll: 'feature.payroll', pnl: 'feature.accounting', bsheet: 'feature.accounting', ledger: 'feature.accounting', journals: 'feature.accounting', cashbank: 'feature.accounting', coa: 'feature.accounting', kitchen: 'feature.kitchen_screen', stocktake: 'feature.stock_take', empties: 'feature.bar_empties', expenses: 'feature.expenses' };
 const myTabs = () => { const t = TABS.filter(t => (!TAB_FEATURE[t.id] || on(TAB_FEATURE[t.id])) && (t.roles.includes(staff.role) || (t.need.length && canDo(...t.need)))); return t.length ? t : TABS.filter(t => t.id === 'orders'); };
 const can = (...roles) => roles.includes(staff.role);
 const canDo = (...ps) => staff.role === 'owner' || ps.some(p => (staff.perms || []).includes(p));
@@ -912,7 +977,7 @@ $('nav-q').onkeydown = e => { if (e.key === 'Enter') { const a = $('tabs').query
 $('tabs').onclick = e => { const f = e.target.closest('[data-fold]'); if (f) { const g = f.dataset.fold, cur = getFolded(); setFolded(cur.includes(g) ? cur.filter(x => x !== g) : [...cur, g]); route(); return; }
   if (e.target.closest('a') && navQ) { navQ = ''; $('nav-q').value = ''; } };
 $('nav-foldall').onclick = () => { const named = NAV_GROUPS.map(([g]) => g).filter(Boolean); const cur = getFolded(); setFolded(named.every(g => cur.includes(g)) ? [] : named); route(); };
-if (location.protocol === 'file:') window.__sogoTest = { perms: p => { staff.perms = p; route(); }, drop: k => { staff.perms = (staff.perms || []).filter(x => x !== k); route(); } };
+if (location.protocol === 'file:') window.__sogoTest = { perms: p => { staff.perms = p; route(); }, drop: k => { staff.perms = (staff.perms || []).filter(x => x !== k); route(); }, set: (k, v) => { S[k] = v; } };
 const setView = html => { $('view').innerHTML = html; };
 const title = (h, sub, right) => `<div class="view-title"><div>${sub ? `<div class="muted">${sub}</div>` : ''}<h1>${esc(w(h))}</h1></div>${right || ''}</div>`;
 const menuName = id => cache.menu.find(m => m.id === id)?.name || id;
@@ -1223,6 +1288,426 @@ async function prepLogo(file, clearWhite) {
   const blob = await new Promise(r => o.toBlob(r, 'image/png')); if (!blob) throw new Error('Could not prepare the picture');
   return { blob, url: o.toDataURL('image/png'), w: o.width, h: o.height };
 }
+
+/* ================= Staff, payroll and accounting ================= */
+const r2 = x => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
+const PAYM = { cash: 'Cash', ecocash: 'EcoCash', bank: 'Bank', zig: 'ZiG', other: 'Other' };
+const MONEY_KEYS = [['cash','Cash on hand'],['ecocash','EcoCash'],['bank','Bank (and card swipes)'],['online','Online payments'],['zig','ZiG cash'],['other','Other money']];
+const LIAB = { paye: 'PAYE and AIDS levy (ZIMRA)', nssa: 'NSSA', nec: 'NEC levy', zimdef: 'ZIMDEF levy', wcif: 'Workers compensation (APWCS)' };
+const monthName = m => new Date(m + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+const monthEnd = m => { const d = new Date(m + 'T00:00:00'); d.setMonth(d.getMonth() + 1); d.setDate(0); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const PAY_DEFAULTS = { 'payroll.working_days': 26, 'payroll.hours_per_day': 8, 'payroll.overtime_rate': 1.5, 'payroll.nssa_employee_pct': 4.5, 'payroll.nssa_employer_pct': 4.5, 'payroll.nssa_ceiling': 700, 'payroll.aids_levy_pct': 3, 'payroll.nec_employee_pct': 0, 'payroll.nec_employer_pct': 0, 'payroll.nec_cap': 0, 'payroll.zimdef_pct': 1, 'payroll.wcif_pct': 0, 'payroll.same_person_ok': false, 'accounts.journal_second_person': false };
+Object.assign(SETTING_DEFAULTS, PAY_DEFAULTS);
+const setN = k => { const v = Number(S[k]); return Number.isFinite(v) ? v : PAY_DEFAULTS[k]; };
+const payeOn = (taxable, bands) => { const b = [...bands].sort((a, c) => c.over - a.over).find(x => taxable > Number(x.over)); return b ? Math.max(r2(taxable * b.rate / 100 - b.deduct), 0) : 0; };
+const csvDownload = (name, rows) => { const csv = '\ufeff' + rows.map(x => x.map(v => { const s2 = String(v ?? ''); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
+const stat = (label, v, tone) => `<div class="card"><div class="muted" style="font-size:14px">${esc(label)}</div><div class="num" style="font-family:'Big Shoulders Display',Impact,sans-serif;font-weight:800;font-size:30px;${tone === 'bad' ? 'color:var(--chilli)' : tone === 'good' ? 'color:var(--ok)' : ''}">${typeof v === 'number' ? money(v) : esc(v)}</div></div>`;
+const statRow = items => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:14px">${items.join('')}</div>`;
+
+/* Sample data for staff, payroll and the books (preview only; the live system does all this in the database) */
+function demoBooks(get) {
+  const emps = [
+    { id: 1, full_name: 'Rudo Moyo', job_title: 'Cashier', phone: '0772 111 001', start_date: '2025-03-01', end_date: null, basic_salary: 280, transport_allowance: 30, housing_allowance: 0, other_allowance: 0, pay_method: 'ecocash', pay_to: '0772 111 001', nssa_number: '', tax_number: '', active: true },
+    { id: 2, full_name: 'Chipo Ncube', job_title: 'Cook', phone: '0773 222 002', start_date: '2025-01-10', end_date: null, basic_salary: 350, transport_allowance: 30, housing_allowance: 0, other_allowance: 0, pay_method: 'cash', pay_to: '', nssa_number: '', tax_number: '', active: true },
+    { id: 3, full_name: 'Tendai Shumba', job_title: 'Branch manager', phone: '0774 333 003', start_date: '2025-01-01', end_date: null, basic_salary: 900, transport_allowance: 60, housing_allowance: 100, other_allowance: 0, pay_method: 'bank', pay_to: 'CBZ', nssa_number: '', tax_number: '', active: true },
+    { id: 4, full_name: 'Farai Dube', job_title: 'Barman', phone: '0775 444 004', start_date: '2025-06-01', end_date: null, basic_salary: 260, transport_allowance: 30, housing_allowance: 0, other_allowance: 0, pay_method: 'cash', pay_to: '', nssa_number: '', tax_number: '', active: true }
+  ];
+  const T = today(), M0 = monthStart(T), LM = monthStart(addDays(M0, -1));
+  const reg = [{ id: 1, employee_id: 4, day: addDays(T, -3), status: 'absent', ot_hours: 0 }, { id: 2, employee_id: 2, day: addDays(T, -2), status: 'present', ot_hours: 3 }];
+  const advs = [{ id: 1, employee_id: 1, given_on: addDays(T, -8), amount: 50, repay_per_month: 25, method: 'cash', reason: 'School fees' }];
+  const tables = [{ id: 1, effective_from: '2025-01-01', bands: [{ over: 0, rate: 0, deduct: 0 }, { over: 100, rate: 20, deduct: 20 }, { over: 300, rate: 25, deduct: 35 }, { over: 1000, rate: 30, deduct: 85 }, { over: 2000, rate: 35, deduct: 185 }, { over: 3000, rate: 40, deduct: 335 }], note: 'Starting values: USD monthly PAYE bands. Check against the official ZIMRA USD tax tables before the first payroll.' }];
+  const runs = [], slips = [], accts = [], journals = [], taxp = [], moves = [];
+  [['1000','Cash on hand','asset','cash'],['1010','EcoCash','asset','ecocash'],['1020','Bank (and card swipes)','asset','bank'],['1030','Online payments','asset','online'],['1040','ZiG cash','asset','zig'],['1050','Other money','asset','other'],['1060','Takings not yet cashed up','asset','uncounted'],['1100','Stock (food, drinks, supplies)','asset','stock'],['1200','Staff advances and loans','asset','staff_advances'],
+   ['2000','Suppliers we owe','liability','creditors'],['2100','Bottle deposits held','liability','deposits'],['2200','Wages to pay','liability','wages_payable'],['2210','PAYE and AIDS levy to pay (ZIMRA)','liability','paye'],['2220','NSSA to pay','liability','nssa'],['2230','NEC levy to pay','liability','nec'],['2240','ZIMDEF levy to pay','liability','zimdef'],['2250','Workers compensation (APWCS) to pay','liability','wcif'],
+   ['3000',"Owner's capital",'equity','capital'],['3100',"Owner's drawings",'equity','drawings'],['3200','Opening balances','equity','opening'],
+   ['4000','Food sales','income','sales_food'],['4010','Drinks sales','income','sales_drinks'],['4900','Cash over and short','income','over_short'],['4950','Staff recoveries (shortages, breakages)','income','staff_recoveries'],
+   ['5000','Cost of food and drinks sold','expense','cogs'],['5010','Stock losses (waste, breakage, flats)','expense','stock_loss'],['5020','Stock corrections','expense','stock_adjust'],['6000','Wages and salaries','expense','wages'],['6010','Employer NSSA, NEC, ZIMDEF and APWCS','expense','employer_costs']
+  ].forEach(([code, name, type, system_key], i) => accts.push({ id: i + 1, code, name, type, system_key, active: true }));
+  const syncCats = () => get().cats.forEach(c => { if (!accts.some(a => a.system_key === 'expense:' + c.id)) accts.push({ id: accts.length + 1, code: String(6100 + c.id), name: c.name, type: 'expense', system_key: 'expense:' + c.id, active: true }); });
+  const need = p => { if (!canDo(p)) throw new Error('You are not allowed to do this'); };
+  const mk = m => m === 'swipe' ? 'bank' : ['cash','ecocash','bank','zig','online'].includes(m || 'cash') ? (m || 'cash') : 'other';
+  const recovered = (eid, exceptRun) => slips.filter(p => p.employee_id === eid && p.run_id !== exceptRun && runs.find(r => r.id === p.run_id).status !== 'draft').reduce((a, p) => a + p.advance_recovery, 0);
+  const calc = rid => { const r = runs.find(x => x.id === rid); const m0 = r.month, m1 = monthEnd(r.month); const nd = Number(m1.slice(8));
+    const t = tables.filter(x => x.effective_from <= m1).sort((a, b) => a.effective_from < b.effective_from ? 1 : -1)[0]; if (!t) throw new Error('There is no PAYE table for this month');
+    const wd = setN('payroll.working_days'), hpd = setN('payroll.hours_per_day'), otr = setN('payroll.overtime_rate'), pe = setN('payroll.nssa_employee_pct'), pr = setN('payroll.nssa_employer_pct'), cl = setN('payroll.nssa_ceiling'), al = setN('payroll.aids_levy_pct'), nep = setN('payroll.nec_employee_pct'), nrp = setN('payroll.nec_employer_pct'), ncap = setN('payroll.nec_cap'), zp = setN('payroll.zimdef_pct'), wp = setN('payroll.wcif_pct');
+    Object.assign(r, { tax_table_id: t.id, prepared_by: staff.id, prepared_at: new Date().toISOString(), rates: { working_days: wd, hours_per_day: hpd, overtime_rate: otr, nssa_employee_pct: pe, nssa_employer_pct: pr, nssa_ceiling: cl, aids_levy_pct: al, nec_employee_pct: nep, nec_employer_pct: nrp, nec_cap: ncap, zimdef_pct: zp, wcif_pct: wp, tax_bands: t.bands, tax_table_from: t.effective_from } });
+    const elig = emps.filter(e => e.start_date <= m1 && (!e.end_date || e.end_date >= m0) && (e.active || e.end_date));
+    for (let i = slips.length - 1; i >= 0; i--) if (slips[i].run_id === rid && !elig.some(e => e.id === slips[i].employee_id)) slips.splice(i, 1);
+    elig.forEach(e => { const prev = slips.find(p => p.run_id === rid && p.employee_id === e.id) || {};
+      const from = e.start_date > m0 ? e.start_date : m0, to = e.end_date && e.end_date < m1 ? e.end_date : m1;
+      const part = Math.round((Number(to.slice(8)) - Number(from.slice(8)) + 1) / nd * 10000) / 10000;
+      const rr = reg.filter(x => x.employee_id === e.id && x.day >= m0 && x.day <= m1); const ab = rr.reduce((a, x) => a + (x.status === 'absent' ? 1 : x.status === 'half' ? .5 : 0), 0), ot = rr.reduce((a, x) => a + Number(x.ot_hours || 0), 0);
+      const basic = r2(e.basic_salary * part), allw = r2((e.transport_allowance + e.housing_allowance + e.other_allowance) * part), otpay = r2(e.basic_salary / wd / hpd * ot * otr), unpaid = Math.min(r2(e.basic_salary / wd * ab), basic);
+      const oe = prev.other_earnings || 0, od = prev.other_deductions || 0; const gross = Math.max(r2(basic + allw + otpay + oe - unpaid), 0), ins = Math.min(gross, cl);
+      const ne = r2(ins * pe / 100), taxable = Math.max(r2(gross - ne), 0), paye = payeOn(taxable, t.bands), aids = r2(paye * al / 100); let nec = r2(gross * nep / 100); if (ncap > 0) nec = Math.min(nec, ncap);
+      const mine = advs.filter(a => a.employee_id === e.id && a.given_on <= m1); const outst = Math.max(mine.reduce((a, x) => a + x.amount, 0) - recovered(e.id, rid), 0);
+      const planned = mine.some(a => a.repay_per_month == null) ? outst : Math.min(outst, mine.reduce((a, x) => a + (x.repay_per_month || 0), 0));
+      const d0 = r2(ne + paye + aids + nec + od); const rec = Math.min(prev.advance_override ?? planned, outst, Math.max(gross - d0, 0));
+      const row = { run_id: rid, employee_id: e.id, part_month: part, days_absent: ab, ot_hours: ot, basic, allowances: allw, ot_pay: otpay, other_earnings: oe, unpaid_deduction: unpaid, gross, nssa_employee: ne, taxable, paye, aids_levy: aids, nec_employee: nec, advance_override: prev.advance_override ?? null, advance_recovery: r2(rec), other_deductions: od, other_note: prev.other_note || null, net: r2(gross - d0 - rec), nssa_employer: r2(ins * pr / 100), nec_employer: ncap > 0 ? Math.min(r2(gross * nrp / 100), ncap) : r2(gross * nrp / 100), zimdef: r2(gross * zp / 100), wcif: r2(gross * wp / 100) };
+      if (prev.id) Object.assign(prev, row); else slips.push({ id: slips.length + 1 + Math.floor(Math.random() * 1e6), ...row }); }); };
+  const legs = to => { const g = get(), out = []; const L = (d, src, ref, memo, key, a) => { a = r2(a); if (a && d <= to) out.push({ entry_date: d, source: src, ref: String(ref), memo, key, amount: a }); };
+    return (async () => { syncCats(); const sum = await g.D.summary('2000-01-01', to);
+      sum.forEach(x => { const c = g.closes.find(k => k.business_date === x.business_date); const f = r2(x.food_revenue), dr = r2(x.drinks_revenue), E = r2(f + dr);
+        L(x.business_date, 'Day takings', x.business_date, c ? 'Takings, cashed up' : 'Takings, not yet cashed up', 'sales_food', -f); L(x.business_date, 'Day takings', x.business_date, '', 'sales_drinks', -dr);
+        if (c) { const cnt = { cash: c.cash, ecocash: c.ecocash, bank: c.swipe, online: c.online, zig: c.zig }; let tot = 0; Object.entries(cnt).forEach(([k, v]) => { tot += Number(v || 0); L(x.business_date, 'Day takings', x.business_date, 'Takings, cashed up', k, v); }); L(x.business_date, 'Day takings', x.business_date, 'Takings, cashed up', 'over_short', E - tot); }
+        else L(x.business_date, 'Day takings', x.business_date, 'Takings, not yet cashed up', 'uncounted', E);
+        L(x.business_date, 'Cost of sales', x.business_date, 'Food and drinks used by sales (at average cost)', 'cogs', x.cost_of_sales); L(x.business_date, 'Cost of sales', x.business_date, 'Food and drinks used by sales (at average cost)', 'stock', -r2(x.cost_of_sales));
+        L(x.business_date, 'Stock', x.business_date, 'Stock lost', 'stock_loss', x.losses); L(x.business_date, 'Stock', x.business_date, 'Stock lost', 'stock', -r2(x.losses)); });
+      g.receipts.forEach(r => { const s2 = g.sup.find(k => k.id === r.supplier_id)?.name, m = g.mats.find(k => k.id === r.raw_material_id)?.name, v = r2(r.qty * r.unit_cost);
+        L(r.received_on, 'Delivery', r.id, [s2, m].join(' · '), 'stock', v); L(r.received_on, 'Delivery', r.id, [s2, m, r.on_account ? 'on account' : 'paid now'].join(' · '), r.on_account ? 'creditors' : mk(r.paid_by), -v); });
+      g.spays.forEach(p => { const s2 = g.sup.find(k => k.id === p.supplier_id)?.name; L(p.paid_on, 'Supplier payment', p.id, s2, 'creditors', p.amount); L(p.paid_on, 'Supplier payment', p.id, s2, mk(p.method), -p.amount); });
+      g.expenses.forEach(x => { const c = g.cats.find(k => k.id === x.category_id)?.name; L(x.spent_on, 'Expense', x.id, [c, x.note].filter(Boolean).join(' · '), 'expense:' + x.category_id, x.amount); L(x.spent_on, 'Expense', x.id, c, mk(x.paid_by), -x.amount); });
+      advs.forEach(a => { const n = emps.find(e => e.id === a.employee_id).full_name; L(a.given_on, 'Staff advance', a.id, n, 'staff_advances', a.amount); L(a.given_on, 'Staff advance', a.id, n, mk(a.method), -a.amount); });
+      runs.filter(r => r.status !== 'draft').forEach(r => { const ps = slips.filter(p => p.run_id === r.id), S2 = k => ps.reduce((a, p) => a + p[k], 0), d = monthEnd(r.month), memo = 'Payroll ' + monthName(r.month);
+        [['wages', S2('gross')], ['employer_costs', S2('nssa_employer') + S2('nec_employer') + S2('zimdef') + S2('wcif')], ['paye', -(S2('paye') + S2('aids_levy'))], ['nssa', -(S2('nssa_employee') + S2('nssa_employer'))], ['nec', -(S2('nec_employee') + S2('nec_employer'))], ['zimdef', -S2('zimdef')], ['wcif', -S2('wcif')], ['staff_advances', -S2('advance_recovery')], ['staff_recoveries', -S2('other_deductions')], ['wages_payable', -S2('net')]].forEach(([k, a]) => L(d, 'Payroll', r.id, memo, k, a));
+        if (r.status === 'paid') { L(r.paid_on, 'Wages paid', r.id, 'Wages paid for ' + monthName(r.month), 'wages_payable', S2('net')); L(r.paid_on, 'Wages paid', r.id, 'Wages paid for ' + monthName(r.month), mk(r.paid_method), -S2('net')); } });
+      taxp.forEach(t => { L(t.paid_on, 'Tax and levies paid', t.id, LIAB[t.liability], t.liability, t.amount); L(t.paid_on, 'Tax and levies paid', t.id, LIAB[t.liability], mk(t.method), -t.amount); });
+      moves.forEach(m => { L(m.moved_on, 'Money moved', m.id, m.note || 'Money moved', m.to_key, m.amount); L(m.moved_on, 'Money moved', m.id, m.note || 'Money moved', m.from_key, -m.amount); });
+      journals.filter(j => j.status === 'posted').forEach(j => j.journal_lines.forEach(l => L(j.entry_date, 'Journal', j.id, l.note || j.memo, 'id:' + l.account_id, l.debit - l.credit)));
+      return out.map(l => { const a = accts.find(x => x.system_key === l.key || 'id:' + x.id === l.key); return { ...l, account: a }; }).filter(l => l.account); })(); };
+  return {
+    async employees() { if (!canDo('staff_records', 'payroll', 'payroll_approve')) throw new Error('You are not allowed to see staff records'); return emps.slice().sort((a, b) => a.full_name.localeCompare(b.full_name)); },
+    async addEmployee(row) { need('staff_records'); const r = { id: emps.length + 1, active: true, ...row }; emps.push(r); return r; },
+    async updateEmployee(id, patch) { need('staff_records'); Object.assign(emps.find(e => e.id === id), patch); },
+    async register(from, to) { return reg.filter(x => x.day >= from && x.day <= to); },
+    async saveRegister(rows) { need('staff_records'); rows.forEach(r => { const x = reg.find(k => k.employee_id === r.employee_id && k.day === r.day); if (x) Object.assign(x, r); else reg.push({ id: reg.length + 1, ...r }); }); },
+    async clearRegister(eid, day) { const i = reg.findIndex(k => k.employee_id === eid && k.day === day); if (i >= 0) reg.splice(i, 1); },
+    async advances() { return advs.slice().sort((a, b) => a.given_on < b.given_on ? 1 : -1); },
+    async advanceBalances() { return emps.map(e => { const given = advs.filter(a => a.employee_id === e.id).reduce((a, x) => a + x.amount, 0), rec = recovered(e.id, -1); return { employee_id: e.id, full_name: e.full_name, given, recovered: rec, outstanding: r2(given - rec) }; }); },
+    async addAdvance(row) { need('staff_records'); advs.push({ id: advs.length + 1, ...row }); },
+    async taxTables() { return tables.slice().sort((a, b) => a.effective_from < b.effective_from ? 1 : -1); },
+    async setTaxTable(from, bands, note) { if (!canDo('payroll_approve', 'admin_settings')) throw new Error('You are not allowed to change tax tables'); const x = tables.find(t => t.effective_from === from); if (x) Object.assign(x, { bands, note }); else tables.push({ id: tables.length + 1, effective_from: from, bands, note }); },
+    async payrollRuns() { return runs.slice().sort((a, b) => a.month < b.month ? 1 : -1); },
+    async payslips(rid) { return slips.filter(p => p.run_id === rid); },
+    async createPayroll(month) { need('payroll'); const m = monthStart(month); let r = runs.find(x => x.month === m); if (!r) { r = { id: runs.length + 1, month: m, status: 'draft' }; runs.push(r); } calc(r.id); return r.id; },
+    async recalcPayroll(id) { need('payroll'); if (runs.find(r => r.id === id).status !== 'draft') throw new Error('This payroll is already approved. Reopen it first.'); calc(id); },
+    async setPayslipExtras(id, oe, od, note, adv) { need('payroll'); const p = slips.find(x => x.id === id); if (runs.find(r => r.id === p.run_id).status !== 'draft') throw new Error('This payroll is already approved. Reopen it first.'); Object.assign(p, { other_earnings: r2(oe || 0), other_deductions: r2(od || 0), other_note: note || null, advance_override: adv == null ? null : r2(adv) }); calc(p.run_id); },
+    async approvePayroll(id) { need('payroll_approve'); const r = runs.find(x => x.id === id); if (r.status !== 'draft') throw new Error('Only a payroll waiting for approval can be approved'); if (r.prepared_by === staff.id && !S['payroll.same_person_ok']) throw new Error('Someone other than the person who prepared this payroll must approve it'); Object.assign(r, { status: 'approved', approved_by: staff.id, approved_at: new Date().toISOString() }); },
+    async reopenPayroll(id) { need('payroll_approve'); const r = runs.find(x => x.id === id); if (r.status !== 'approved') throw new Error('Only an approved payroll that is not yet paid can be reopened'); Object.assign(r, { status: 'draft', approved_by: null }); },
+    async payPayroll(id, method, day) { need('payroll_approve'); const r = runs.find(x => x.id === id); if (r.status !== 'approved') throw new Error('Only an approved payroll can be paid'); if (day > today()) throw new Error('The pay date cannot be in the future'); Object.assign(r, { status: 'paid', paid_on: day, paid_method: method }); },
+    async glAccounts() { syncCats(); return accts.slice().sort((a, b) => a.code.localeCompare(b.code)); },
+    async addGlAccount(row) { need('journals'); if (accts.some(a => a.code === row.code)) throw new Error('That code is already used'); const r = { id: accts.length + 1, system_key: null, active: true, ...row }; accts.push(r); return r; },
+    async updateGlAccount(id, patch) { need('journals'); const a = accts.find(x => x.id === id); if (a.system_key && patch.active === false) throw new Error('This account is used by the system and stays in use'); Object.assign(a, patch); },
+    async glLines(from, to) { need('accounts'); return (await legs(to)).filter(l => !from || l.entry_date >= from).sort((a, b) => a.entry_date < b.entry_date ? -1 : a.entry_date > b.entry_date ? 1 : 0).map(l => ({ entry_date: l.entry_date, source: l.source, ref: l.ref, memo: l.memo, account_id: l.account.id, code: l.account.code, account: l.account.name, type: l.account.type, debit: l.amount > 0 ? l.amount : 0, credit: l.amount < 0 ? -l.amount : 0 })); },
+    async trialBalance(to) { need('accounts'); const ls = await legs(to); syncCats(); return accts.slice().sort((a, b) => a.code.localeCompare(b.code)).map(a => { const b = r2(ls.filter(l => l.account.id === a.id).reduce((x, l) => x + l.amount, 0)); return { account_id: a.id, code: a.code, account: a.name, type: a.type, debit: Math.max(b, 0), credit: Math.max(-b, 0) }; }).filter(x => x.debit || x.credit || accts.find(a => a.id === x.account_id).active); },
+    async pnl(from, to) { need('accounts'); const ls = (await legs(to)).filter(l => l.entry_date >= from && ['income','expense'].includes(l.account.type)); const g = {}; ls.forEach(l => { const a = l.account; g[a.id] = g[a.id] || { account_id: a.id, code: a.code, account: a.name, type: a.type, amount: 0 }; g[a.id].amount += a.type === 'income' ? -l.amount : l.amount; }); return Object.values(g).map(x => ({ ...x, amount: r2(x.amount) })).filter(x => x.amount).sort((a, b) => a.code.localeCompare(b.code)); },
+    async balanceSheet(to) { need('accounts'); const ls = await legs(to); const g = {}; let pl = 0; ls.forEach(l => { const a = l.account; if (['income','expense'].includes(a.type)) { pl -= l.amount; return; } g[a.id] = g[a.id] || { section: a.type === 'asset' ? 'assets' : a.type === 'liability' ? 'liabilities' : 'equity', code: a.code, account: a.name, amount: 0, t: a.type }; g[a.id].amount += a.type === 'asset' ? l.amount : -l.amount; });
+      return [...Object.values(g).map(x => ({ section: x.section, code: x.code, account: x.account, amount: r2(x.amount) })).filter(x => x.amount), { section: 'equity', code: '3900', account: 'Profit kept in the business (all years)', amount: r2(pl) }].sort((a, b) => a.section < b.section ? -1 : a.section > b.section ? 1 : a.code.localeCompare(b.code)); },
+    async journals() { return journals.slice().sort((a, b) => a.entry_date < b.entry_date ? 1 : -1); },
+    async saveJournal(j, lines) { need('journals'); const id = journals.length + 1; journals.push({ id, status: 'draft', created_by: staff.id, ...j, journal_lines: lines.map((l, i) => ({ id: i + 1, ...l })) }); return id; },
+    async postJournal(id) { need('journals'); const j = journals.find(x => x.id === id); const d = r2(j.journal_lines.reduce((a, l) => a + l.debit, 0)), c = r2(j.journal_lines.reduce((a, l) => a + l.credit, 0)); if (d !== c) throw new Error(`Debits (${d}) and credits (${c}) must be equal`); if (j.created_by === staff.id && S['accounts.journal_second_person']) throw new Error('Someone other than the person who wrote this journal must post it'); Object.assign(j, { status: 'posted', posted_by: staff.id }); },
+    async deleteJournal(id) { const i = journals.findIndex(x => x.id === id && x.status === 'draft'); if (i < 0) throw new Error('Only a draft can be removed'); journals.splice(i, 1); },
+    async taxPayments() { return taxp.slice().reverse(); },
+    async addTaxPayment(row) { need('journals'); taxp.push({ id: taxp.length + 1, ...row }); },
+    async transfers() { return moves.slice().reverse(); },
+    async addTransfer(row) { need('journals'); moves.push({ id: moves.length + 1, ...row }); }
+  };
+}
+
+/* ---------- Staff (people on the payroll) ---------- */
+let empSel = null;
+VIEWS.employees = async () => {
+  const head = title('Staff', 'People, jobs and pay. Logins are under Admin, Users & roles.');
+  setView(head + '<p class="muted">Loading…</p>');
+  let list = [], adv = [];
+  try { [list, adv] = await Promise.all([api.employees(), api.advanceBalances().catch(() => [])]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const E = canDo('staff_records'), owed = id => Number(adv.find(a => a.employee_id === id)?.outstanding || 0);
+  const act = list.filter(e => e.active && !e.end_date), monthly = act.reduce((a, e) => a + Number(e.basic_salary) + Number(e.transport_allowance) + Number(e.housing_allowance) + Number(e.other_allowance), 0);
+  const form = (e = {}) => `<form class="card grid" id="f-emp" style="gap:10px"><h2 style="font-size:24px">${e.id ? esc(e.full_name) : 'Add a person'}</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">
+      <div><label for="em-name">Full name</label><input id="em-name" maxlength="80" value="${esc(e.full_name || '')}" required></div>
+      <div><label for="em-job">Job</label><input id="em-job" maxlength="60" value="${esc(e.job_title || '')}" placeholder="Cook, cashier, barman"></div>
+      <div><label for="em-phone">Phone</label><input id="em-phone" maxlength="20" inputmode="tel" value="${esc(e.phone || '')}" placeholder="0771 234 567"></div>
+      <div><label for="em-start">Started</label><input id="em-start" type="date" value="${e.start_date || today()}"></div>
+      <div><label for="em-basic">Basic salary a month ($)</label><input id="em-basic" type="number" step="0.01" min="0" value="${e.basic_salary ?? ''}"></div>
+      <div><label for="em-tr">Transport allowance ($)</label><input id="em-tr" type="number" step="0.01" min="0" value="${e.transport_allowance ?? 0}"></div>
+      <div><label for="em-ho">Housing allowance ($)</label><input id="em-ho" type="number" step="0.01" min="0" value="${e.housing_allowance ?? 0}"></div>
+      <div><label for="em-ot">Other allowance ($)</label><input id="em-ot" type="number" step="0.01" min="0" value="${e.other_allowance ?? 0}"></div>
+      <div><label for="em-pm">Paid by</label><select id="em-pm">${Object.entries(PAYM).map(([k, l]) => `<option value="${k}" ${k === (e.pay_method || 'cash') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div><label for="em-pt">Pay to (EcoCash number or bank name)</label><input id="em-pt" maxlength="60" value="${esc(e.pay_to || '')}"></div>
+      <div><label for="em-nssa">NSSA number</label><input id="em-nssa" maxlength="30" value="${esc(e.nssa_number || '')}"></div>
+      <div><label for="em-tax">ZIMRA tax number (BP)</label><input id="em-tax" maxlength="30" value="${esc(e.tax_number || '')}"></div>
+      ${e.id ? `<div><label for="em-end">Last day (leave empty if still working)</label><input id="em-end" type="date" value="${e.end_date || ''}"></div>` : ''}
+    </div>
+    <div><label for="em-note">Note</label><input id="em-note" maxlength="300" value="${esc(e.note || '')}"></div>
+    <div class="row" style="gap:8px"><button class="btn">${e.id ? 'Save changes' : 'Add person'}</button>${e.id ? '<button type="button" class="btn ghost" data-emp-close>Close</button>' : ''}</div></form>`;
+  const sel = list.find(e => e.id === empSel);
+  setView(head + statRow([stat('People working', String(act.length)), stat('Pay a month (basic and allowances)', monthly), stat('Advances still owed', adv.reduce((a, x) => a + Math.max(0, Number(x.outstanding)), 0))]) + `
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px;align-items:start">
+    <section class="card scroll"><table class="stack"><thead><tr><th>Name</th><th>Job</th><th class="r">Basic</th><th class="r">Allowances</th><th>Started</th><th class="r">Advance owed</th></tr></thead><tbody>
+      ${list.map(e => `<tr data-emp="${e.id}" style="cursor:pointer;${e.active && !e.end_date ? '' : 'opacity:.6'}"><td><b>${esc(e.full_name)}</b>${e.end_date ? ` <span class="pill">Left ${fmtDate(e.end_date)}</span>` : ''}</td><td>${esc(e.job_title || '')}</td><td class="r num">${money(e.basic_salary)}</td><td class="r num">${money(Number(e.transport_allowance) + Number(e.housing_allowance) + Number(e.other_allowance))}</td><td>${fmtDate(e.start_date)}</td><td class="r num">${owed(e.id) > 0.004 ? money(owed(e.id)) : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">No staff added yet.</td></tr>'}
+    </tbody></table></section>
+    ${E ? form(sel || {}) : ''}
+  </div>`);
+  $('view').onclick = e => { const r = e.target.closest('[data-emp]'); if (r) { empSel = +r.dataset.emp; VIEWS.employees(); } if (e.target.closest('[data-emp-close]')) { empSel = null; VIEWS.employees(); } };
+  if ($('f-emp')) $('f-emp').onsubmit = async ev => { ev.preventDefault(); const n = id => { const v = $(id).value; return v === '' ? 0 : r2(parseFloat(v)); };
+    const row = { full_name: $('em-name').value.trim(), job_title: $('em-job').value.trim() || null, phone: $('em-phone').value.trim() || null, start_date: $('em-start').value || today(), basic_salary: n('em-basic'), transport_allowance: n('em-tr'), housing_allowance: n('em-ho'), other_allowance: n('em-ot'), pay_method: $('em-pm').value, pay_to: $('em-pt').value.trim() || null, nssa_number: $('em-nssa').value.trim() || null, tax_number: $('em-tax').value.trim() || null, note: $('em-note').value.trim() || null };
+    if (row.full_name.length < 2) return toast('Fill in the full name'); if ([row.basic_salary, row.transport_allowance, row.housing_allowance, row.other_allowance].some(v => !(v >= 0))) return toast('Pay amounts must be 0 or more');
+    if (row.phone && !/^\+?[0-9 ]{9,16}$/.test(row.phone)) return toast('Check the phone number');
+    if ($('em-end')) { row.end_date = $('em-end').value || null; if (row.end_date && row.end_date < row.start_date) return toast('The last day cannot be before the start'); row.active = !row.end_date; }
+    try { if (sel) { await api.updateEmployee(sel.id, row); toast('Saved'); } else { await api.addEmployee(row); toast(`${row.full_name} added`); } empSel = null; VIEWS.employees(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
+
+/* ---------- Daily register ---------- */
+let regDay = null;
+const REG_ST = [['present','Present'],['half','Half day'],['absent','Absent (unpaid)'],['leave','On leave'],['sick','Sick'],['off','Day off']];
+VIEWS.register = async () => {
+  regDay = regDay || today(); const m0 = monthStart(regDay), m1 = monthEnd(m0);
+  const head = title('Daily register', 'Who came to work. Absent days come off pay; overtime is paid at ' + setN('payroll.overtime_rate') + ' times the hourly rate.');
+  setView(head + '<p class="muted">Loading…</p>');
+  let emps = [], rows = [];
+  try { [emps, rows] = await Promise.all([api.employees(), api.register(m0, m1)]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  emps = emps.filter(e => e.start_date <= regDay && (!e.end_date || e.end_date >= regDay));
+  const on = id => rows.find(r => r.employee_id === id && r.day === regDay) || {};
+  const sumFor = id => { const rr = rows.filter(r => r.employee_id === id); return { ab: rr.reduce((a, r) => a + (r.status === 'absent' ? 1 : r.status === 'half' ? .5 : 0), 0), ot: rr.reduce((a, r) => a + Number(r.ot_hours || 0), 0), lv: rr.filter(r => ['leave','sick'].includes(r.status)).length }; };
+  setView(head + `<div class="row" style="gap:8px;margin-bottom:12px;align-items:end"><div><label for="rg-day">Day</label><input id="rg-day" type="date" max="${today()}" value="${regDay}" style="width:auto"></div><button class="btn small ghost" data-rg-today>Today</button></div>
+  <form class="card scroll" id="f-reg"><table class="stack"><thead><tr><th>Name</th><th>${fmtDate(regDay)}</th><th class="r">Overtime hours</th><th>Note</th><th class="r">This month: absent / overtime / leave</th></tr></thead><tbody>
+    ${emps.map(e => { const r = on(e.id), m = sumFor(e.id); return `<tr data-rg="${e.id}"><td><b>${esc(e.full_name)}</b><div class="muted" style="font-size:13px">${esc(e.job_title || '')}</div></td>
+      <td><select data-rs aria-label="${esc(e.full_name)} on ${fmtDate(regDay)}" style="min-width:150px"><option value="">Not marked</option>${REG_ST.map(([k, l]) => `<option value="${k}" ${r.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td class="r"><input data-ro type="number" min="0" max="16" step="0.5" value="${r.ot_hours ? r.ot_hours : ''}" aria-label="${esc(e.full_name)} overtime hours" style="max-width:90px;text-align:right"></td>
+      <td><input data-rn maxlength="200" value="${esc(r.note || '')}" aria-label="${esc(e.full_name)} note"></td>
+      <td class="r num">${n2(m.ab)} / ${n2(m.ot)} h / ${m.lv}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">No staff working on this day. Add people under Staff.</td></tr>'}
+  </tbody></table>
+  ${emps.length && canDo('staff_records') ? `<div class="row" style="gap:8px;margin-top:12px"><button class="btn">Save register</button><button type="button" class="btn ghost" data-rg-all>Mark everyone not marked as present</button></div>` : ''}</form>`);
+  $('rg-day').onchange = e => { if (e.target.value) { regDay = e.target.value > today() ? today() : e.target.value; VIEWS.register(); } };
+  $('view').onclick = e => { if (e.target.closest('[data-rg-today]')) { regDay = today(); VIEWS.register(); }
+    if (e.target.closest('[data-rg-all]')) document.querySelectorAll('[data-rs]').forEach(sl => { if (!sl.value) sl.value = 'present'; }); };
+  if ($('f-reg')) $('f-reg').onsubmit = async ev => { ev.preventDefault(); const up = [], clear = []; let bad = '';
+    document.querySelectorAll('[data-rg]').forEach(tr => { const id = +tr.dataset.rg, st = tr.querySelector('[data-rs]').value, ot = tr.querySelector('[data-ro]').value, note = tr.querySelector('[data-rn]').value.trim();
+      const o = ot === '' ? 0 : parseFloat(ot); if (!(o >= 0 && o <= 16)) bad = 'Overtime must be between 0 and 16 hours'; if (o > 0 && !st) bad = 'Mark the person present before adding overtime';
+      if (st) up.push({ employee_id: id, day: regDay, status: st, ot_hours: o, note: note || null }); else if (on(id).status) clear.push(id); });
+    if (bad) return toast(bad); if (!up.length && !clear.length) return toast('Nothing marked');
+    try { if (up.length) await api.saveRegister(up); for (const id of clear) await api.clearRegister(id, regDay); toast('Register saved'); VIEWS.register(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
+
+/* ---------- Advances & loans ---------- */
+VIEWS.advances = async () => {
+  const head = title('Advances & loans', 'Money given to staff now and taken back from their pay');
+  setView(head + '<p class="muted">Loading…</p>');
+  let emps = [], bal = [], list = [];
+  try { [emps, bal, list] = await Promise.all([api.employees(), api.advanceBalances(), api.advances()]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const nm = id => emps.find(e => e.id === id)?.full_name || '';
+  setView(head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start">
+    ${canDo('staff_records') ? `<form class="card grid" id="f-adv"><h2 style="font-size:24px">Give an advance</h2>
+      <div><label for="ad-emp">Who</label><select id="ad-emp">${emps.filter(e => e.active && !e.end_date).map(e => `<option value="${e.id}">${esc(e.full_name)}</option>`).join('')}</select></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="ad-amt">Amount ($)</label><input id="ad-amt" type="number" step="0.01" min="0" inputmode="decimal"></div><div><label for="ad-rep">Take back each month ($)</label><input id="ad-rep" type="number" step="0.01" min="0" placeholder="All next payroll"></div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="ad-date">Date</label><input id="ad-date" type="date" max="${today()}" value="${today()}"></div><div><label for="ad-m">Given as</label><select id="ad-m">${Object.entries(PAYM).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div></div>
+      <div><label for="ad-why">Reason</label><input id="ad-why" maxlength="200" placeholder="School fees, emergency"></div>
+      <button class="btn">Save advance</button></form>` : ''}
+    <section class="card scroll"><h2 style="font-size:24px;margin-bottom:6px">Still owed</h2><table class="stack"><thead><tr><th>Name</th><th class="r">Given</th><th class="r">Taken back</th><th class="r">Still owed</th></tr></thead><tbody>
+      ${bal.filter(b => Number(b.given) > 0).map(b => `<tr><td>${esc(b.full_name)}</td><td class="r num">${money(b.given)}</td><td class="r num">${money(b.recovered)}</td><td class="r num"><b>${money(b.outstanding)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="muted">No advances.</td></tr>'}</tbody></table>
+      <p class="muted" style="font-size:14px;margin:8px 0 0">Taken back only when a payroll is approved.</p></section>
+    <section class="card scroll" style="grid-column:1/-1"><h2 style="font-size:24px;margin-bottom:6px">Advances given</h2><table class="stack"><thead><tr><th>Date</th><th>Name</th><th class="r">Amount</th><th class="r">Back each month</th><th>Given as</th><th>Reason</th></tr></thead><tbody>
+      ${list.map(a => `<tr><td>${fmtDate(a.given_on)}</td><td>${esc(nm(a.employee_id))}</td><td class="r num">${money(a.amount)}</td><td class="r num">${a.repay_per_month ? money(a.repay_per_month) : 'All at once'}</td><td>${PAYM[a.method] || a.method}</td><td>${esc(a.reason || '')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">None yet.</td></tr>'}</tbody></table></section></div>`);
+  if ($('f-adv')) $('f-adv').onsubmit = async e => { e.preventDefault(); const amt = r2(parseFloat($('ad-amt').value)), rep = $('ad-rep').value === '' ? null : r2(parseFloat($('ad-rep').value));
+    if (!$('ad-emp').value) return toast('Add staff first'); if (!(amt > 0)) return toast('Fill in the amount'); if (rep != null && !(rep > 0)) return toast('Take-back amount must be more than 0, or leave it empty');
+    try { await api.addAdvance({ employee_id: +$('ad-emp').value, amount: amt, repay_per_month: rep, given_on: $('ad-date').value || today(), method: $('ad-m').value, reason: $('ad-why').value.trim() || null }); toast('Advance saved'); VIEWS.advances(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
+
+/* ---------- Payroll ---------- */
+let payRun = null, paySel = null, payPrint = false;
+VIEWS.payroll = async () => {
+  const head = title('Payroll', 'Monthly pay in USD: PAYE, AIDS levy, NSSA, NEC and advances worked out for you');
+  setView(head + '<p class="muted">Loading…</p>');
+  let runs = [], emps = [];
+  try { [runs, emps] = await Promise.all([api.payrollRuns(), api.employees()]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const nm = id => emps.find(e => e.id === id) || {};
+  const ST = { draft: ['Waiting for approval', 'warn'], approved: ['Approved, not paid', ''], paid: ['Paid', 'good'] };
+  const P = canDo('payroll'), A = canDo('payroll_approve');
+  if (!payRun) {
+    const defM = monthStart(today());
+    setView(head + `${P ? `<form class="card row" id="f-newpay" style="gap:10px;align-items:end;margin-bottom:14px;flex-wrap:wrap"><div><label for="np-m">Month</label><input id="np-m" type="month" value="${defM.slice(0, 7)}" style="width:auto"></div><button class="btn">Prepare payroll</button><span class="muted" style="font-size:14px;flex:1 1 260px">Uses the staff list, the daily register, advances and the rates under Admin, Settings, Payroll and tax.</span></form>` : ''}
+    <section class="card scroll"><table class="stack"><thead><tr><th>Month</th><th>Status</th><th class="r">People</th><th class="r">Gross pay</th><th class="r">Take-home</th><th></th></tr></thead><tbody id="pay-runs">${runs.map(r => `<tr><td><b>${monthName(r.month)}</b></td><td><span class="pill ${ST[r.status][1]}">${ST[r.status][0]}</span>${r.status === 'paid' ? ` <span class="muted" style="font-size:13px">${fmtDate(r.paid_on)}</span>` : ''}</td><td class="r num" data-pc="${r.id}">…</td><td class="r num" data-pg="${r.id}"></td><td class="r num" data-pn="${r.id}"></td><td><button class="btn small" data-open-run="${r.id}">Open</button></td></tr>`).join('') || '<tr><td colspan="6" class="muted">No payroll yet.</td></tr>'}</tbody></table></section>`);
+    runs.forEach(async r => { try { const ps = await api.payslips(r.id); const set = (a, v) => { const el = document.querySelector(`[data-${a}="${r.id}"]`); if (el) el.textContent = v; }; set('pc', ps.length); set('pg', money(ps.reduce((a, p) => a + Number(p.gross), 0))); set('pn', money(ps.reduce((a, p) => a + Number(p.net), 0))); } catch (e) {} });
+    $('view').onclick = e => { const o = e.target.closest('[data-open-run]'); if (o) { payRun = +o.dataset.openRun; paySel = null; VIEWS.payroll(); } };
+    if ($('f-newpay')) $('f-newpay').onsubmit = async e => { e.preventDefault(); const v = $('np-m').value; if (!v) return toast('Choose the month');
+      try { payRun = await api.createPayroll(v + '-01'); toast('Payroll worked out'); VIEWS.payroll(); } catch (err) { toast('Not done: ' + errMsg(err)); } };
+    return;
+  }
+  const run = runs.find(r => r.id === payRun); if (!run) { payRun = null; return VIEWS.payroll(); }
+  let slips = []; try { slips = await api.payslips(run.id); } catch (e) {}
+  slips.sort((a, b) => (nm(a.employee_id).full_name || '').localeCompare(nm(b.employee_id).full_name || ''));
+  const T = k => slips.reduce((a, p) => a + Number(p[k] || 0), 0);
+  const rates = run.rates || {};
+  if (payPrint) {
+    const biz = S['business.name'] || 'SOGO';
+    setView(`<div class="row noprint" style="gap:8px;margin-bottom:12px"><button class="btn ghost" data-pp-back>← Back</button><button class="btn" data-pp-print>Print or save as PDF</button></div>
+    <style>@media print{.payslip{break-after:page}}.payslip{max-width:640px;margin:0 auto 18px}.payslip table td{padding:4px 6px}</style>
+    ${slips.map(p => { const e = nm(p.employee_id); const L = (l, v, b) => Number(v) ? `<tr><td>${l}</td><td class="r num">${b ? '<b>' : ''}${money(v)}${b ? '</b>' : ''}</td></tr>` : '';
+      return `<article class="card payslip"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b style="font-size:20px">${esc(biz)}</b><div class="muted">Payslip for ${monthName(run.month)}</div></div><img src="${esc(document.querySelector('img[data-logo]')?.getAttribute('src') || 'logo.png')}" alt="" style="height:56px"></div>
+        <p style="margin:10px 0"><b>${esc(e.full_name || '')}</b>${e.job_title ? ' · ' + esc(e.job_title) : ''}${e.nssa_number ? ' · NSSA ' + esc(e.nssa_number) : ''}${e.tax_number ? ' · BP ' + esc(e.tax_number) : ''}</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px"><table><tbody><tr><td colspan="2"><b>Earnings</b></td></tr>${L('Basic salary' + (Number(p.part_month) < 1 ? ` (${Math.round(p.part_month * 100)}% of the month)` : ''), p.basic)}${L('Allowances', p.allowances)}${L(`Overtime (${n2(p.ot_hours)} hours)`, p.ot_pay)}${L('Other earnings', p.other_earnings)}${Number(p.unpaid_deduction) ? `<tr><td>Less unpaid days (${n2(p.days_absent)})</td><td class="r num">−${money(p.unpaid_deduction)}</td></tr>` : ''}<tr><td><b>Gross pay</b></td><td class="r num"><b>${money(p.gross)}</b></td></tr></tbody></table>
+        <table><tbody><tr><td colspan="2"><b>Deductions</b></td></tr>${L('PAYE', p.paye)}${L('AIDS levy', p.aids_levy)}${L('NSSA', p.nssa_employee)}${L('NEC levy', p.nec_employee)}${L('Advance taken back', p.advance_recovery)}${L('Other' + (p.other_note ? ': ' + esc(p.other_note) : ''), p.other_deductions)}<tr><td><b>Take-home pay</b></td><td class="r num"><b>${money(p.net)}</b></td></tr></tbody></table></div>
+        <p class="muted" style="font-size:13px;margin:10px 0 0">Paid by ${PAYM[e.pay_method] || ''}${e.pay_to ? ' to ' + esc(e.pay_to) : ''}${run.paid_on ? ' on ' + fmtDate(run.paid_on) : ''}. SOGO also pays for you: NSSA ${money(p.nssa_employer)}${Number(p.nec_employer) ? `, NEC ${money(p.nec_employer)}` : ''}.</p></article>`; }).join('')}`);
+    $('view').onclick = e => { if (e.target.closest('[data-pp-back]')) { payPrint = false; VIEWS.payroll(); } if (e.target.closest('[data-pp-print]')) window.print(); };
+    return;
+  }
+  const sel = slips.find(p => p.id === paySel);
+  setView(head + `<button class="btn small ghost" data-run-back style="margin-bottom:10px">← All payrolls</button>
+  <div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:12px;flex-wrap:wrap;gap:8px"><div><h2 style="font-size:32px">${monthName(run.month)}</h2><span class="pill ${ST[run.status][1]}">${ST[run.status][0]}</span>${run.status === 'paid' ? ` <span class="muted">Paid ${fmtDate(run.paid_on)} by ${PAYM[run.paid_method] || run.paid_method}</span>` : ''}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${run.status === 'draft' && P ? '<button class="btn ghost" data-run-recalc>Work it out again</button>' : ''}${run.status === 'draft' && A ? '<button class="btn" data-run-approve>Approve</button>' : ''}${run.status === 'approved' && A ? '<button class="btn ghost" data-run-reopen>Reopen</button>' : ''}<button class="btn ghost" data-run-print>Payslips</button><button class="btn ghost" data-run-csv>Download for Excel</button></div></div>
+  ${statRow([stat('Gross pay', T('gross')), stat('Take-home pay', T('net')), stat('PAYE and AIDS levy to ZIMRA', T('paye') + T('aids_levy')), stat('NSSA (staff and SOGO)', T('nssa_employee') + T('nssa_employer')), stat('Total cost to SOGO', T('gross') + T('nssa_employer') + T('nec_employer') + T('zimdef') + T('wcif'))])}
+  ${run.status === 'approved' && A ? `<form class="card row" id="f-paypay" style="gap:10px;align-items:end;margin-bottom:14px;flex-wrap:wrap"><b style="flex:1 1 200px">Mark wages as paid</b><div><label for="pp-m">Paid by</label><select id="pp-m" style="width:auto">${Object.entries(PAYM).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div><label for="pp-d">Date</label><input id="pp-d" type="date" min="${run.month}" max="${today()}" value="${today() < run.month ? run.month : today()}" style="width:auto"></div><button class="btn">Mark paid</button></form>` : ''}
+  ${run.status === 'draft' && !A ? '<p class="muted">Someone allowed to approve payroll (usually the owner) must approve it before staff are paid.</p>' : ''}
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:14px;align-items:start">
+  <section class="card scroll"><table class="stack"><thead><tr><th>Name</th><th class="r">Gross</th><th class="r">PAYE + AIDS</th><th class="r">NSSA</th><th class="r">NEC</th><th class="r">Advance</th><th class="r">Other</th><th class="r">Take-home</th></tr></thead><tbody>
+    ${slips.map(p => `<tr data-slip="${p.id}" style="cursor:pointer" ${p.id === paySel ? 'aria-selected="true"' : ''}><td><b>${esc(nm(p.employee_id).full_name || '')}</b><div class="muted" style="font-size:12px">${Number(p.days_absent) ? n2(p.days_absent) + ' absent · ' : ''}${Number(p.ot_hours) ? n2(p.ot_hours) + ' h overtime · ' : ''}${Number(p.part_month) < 1 ? Math.round(p.part_month * 100) + '% of month' : ''}</div></td><td class="r num">${money(p.gross)}</td><td class="r num">${money(Number(p.paye) + Number(p.aids_levy))}</td><td class="r num">${money(p.nssa_employee)}</td><td class="r num">${Number(p.nec_employee) ? money(p.nec_employee) : ''}</td><td class="r num">${Number(p.advance_recovery) ? money(p.advance_recovery) : ''}</td><td class="r num">${Number(p.other_deductions) ? money(p.other_deductions) : ''}</td><td class="r num"><b>${money(p.net)}</b></td></tr>`).join('') || '<tr><td colspan="8" class="muted">Nobody on this payroll. Add staff, then work it out again.</td></tr>'}
+    <tr><td><b>Total</b></td><td class="r num"><b>${money(T('gross'))}</b></td><td class="r num"><b>${money(T('paye') + T('aids_levy'))}</b></td><td class="r num"><b>${money(T('nssa_employee'))}</b></td><td class="r num">${T('nec_employee') ? money(T('nec_employee')) : ''}</td><td class="r num">${T('advance_recovery') ? money(T('advance_recovery')) : ''}</td><td class="r num">${T('other_deductions') ? money(T('other_deductions')) : ''}</td><td class="r num"><b>${money(T('net'))}</b></td></tr>
+  </tbody></table>
+  <p class="muted" style="font-size:13px;margin:8px 0 0">Rates used: NSSA ${rates.nssa_employee_pct ?? '?'}% + ${rates.nssa_employer_pct ?? '?'}% up to ${money(rates.nssa_ceiling || 0)}, AIDS levy ${rates.aids_levy_pct ?? '?'}% of PAYE, NEC ${rates.nec_employee_pct ?? 0}% + ${rates.nec_employer_pct ?? 0}%, ZIMDEF ${rates.zimdef_pct ?? 0}%, PAYE table from ${rates.tax_table_from ? fmtDate(rates.tax_table_from) : '?'}. PAYE and AIDS levy go to ZIMRA by the 10th of next month.</p></section>
+  <section id="slip-box">${sel ? (() => { const e = nm(sel.employee_id); return `<div class="card grid" style="gap:10px"><h2 style="font-size:24px">${esc(e.full_name || '')}</h2>
+    <dl style="display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0">${[['Basic', sel.basic], ['Allowances', sel.allowances], ['Overtime', sel.ot_pay], ['Other earnings', sel.other_earnings], ['Unpaid days', -sel.unpaid_deduction], ['Gross', sel.gross], ['NSSA', -sel.nssa_employee], ['Taxable', sel.taxable], ['PAYE', -sel.paye], ['AIDS levy', -sel.aids_levy], ['NEC levy', -sel.nec_employee], ['Advance taken back', -sel.advance_recovery], ['Other deductions', -sel.other_deductions], ['Take-home', sel.net]].filter(([, v]) => Number(v)).map(([k, v]) => `<dt class="muted">${k}</dt><dd style="margin:0;font-weight:600" class="num">${money(v)}</dd>`).join('')}</dl>
+    ${run.status === 'draft' && P ? `<form class="grid" id="f-slip" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="sl-oe">Other earnings ($)</label><input id="sl-oe" type="number" step="0.01" min="0" value="${Number(sel.other_earnings) || ''}" placeholder="Bonus"></div><div><label for="sl-od">Other deductions ($)</label><input id="sl-od" type="number" step="0.01" min="0" value="${Number(sel.other_deductions) || ''}" placeholder="Shortage"></div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="sl-note">Reason</label><input id="sl-note" maxlength="120" value="${esc(sel.other_note || '')}"></div><div><label for="sl-adv">Advance to take back ($)</label><input id="sl-adv" type="number" step="0.01" min="0" value="${sel.advance_override ?? ''}" placeholder="${money(sel.advance_recovery)} planned"></div></div>
+      <div class="row" style="gap:8px"><button class="btn">Save and work out</button><button type="button" class="btn ghost" data-slip-close>Close</button></div></form>` : '<button class="btn ghost" data-slip-close>Close</button>'}</div>`; })() : '<div class="card muted">Tap a person to see their payslip' + (run.status === 'draft' && P ? ' and add a bonus, a deduction or change the advance taken back.' : '.') + '</div>'}</section></div>`);
+  $('view').onclick = async e => { const t = e.target;
+    if (t.closest('[data-run-back]')) { payRun = null; paySel = null; return VIEWS.payroll(); }
+    const sl = t.closest('[data-slip]'); if (sl) { paySel = +sl.dataset.slip; return VIEWS.payroll(); }
+    if (t.closest('[data-slip-close]')) { paySel = null; return VIEWS.payroll(); }
+    if (t.closest('[data-run-print]')) { payPrint = true; return VIEWS.payroll(); }
+    if (t.closest('[data-run-csv]')) { csvDownload(`SOGO payroll ${run.month.slice(0, 7)}.csv`, [['Name','Job','Days absent','Overtime hours','Basic','Allowances','Overtime pay','Other earnings','Unpaid days','Gross','NSSA','Taxable','PAYE','AIDS levy','NEC','Advance taken back','Other deductions','Take-home','SOGO NSSA','SOGO NEC','ZIMDEF','APWCS','Paid by','Pay to','NSSA number','BP number'],
+      ...slips.map(p => { const e = nm(p.employee_id); return [e.full_name, e.job_title || '', p.days_absent, p.ot_hours, p.basic, p.allowances, p.ot_pay, p.other_earnings, p.unpaid_deduction, p.gross, p.nssa_employee, p.taxable, p.paye, p.aids_levy, p.nec_employee, p.advance_recovery, p.other_deductions, p.net, p.nssa_employer, p.nec_employer, p.zimdef, p.wcif, PAYM[e.pay_method] || '', e.pay_to || '', e.nssa_number || '', e.tax_number || '']; })]); return; }
+    const act = async (fn, msg) => { try { await fn(); toast(msg); VIEWS.payroll(); } catch (err) { toast('Not done: ' + errMsg(err)); } };
+    if (t.closest('[data-run-recalc]')) return act(() => api.recalcPayroll(run.id), 'Worked out again');
+    if (t.closest('[data-run-approve]')) return act(() => api.approvePayroll(run.id), 'Payroll approved');
+    if (t.closest('[data-run-reopen]')) return act(() => api.reopenPayroll(run.id), 'Payroll reopened');
+  };
+  if ($('f-paypay')) $('f-paypay').onsubmit = async e => { e.preventDefault(); try { await api.payPayroll(run.id, $('pp-m').value, $('pp-d').value || today()); toast('Wages marked as paid'); VIEWS.payroll(); } catch (err) { toast('Not done: ' + errMsg(err)); } };
+  if ($('f-slip')) $('f-slip').onsubmit = async e => { e.preventDefault(); const n = id => $(id).value === '' ? null : r2(parseFloat($(id).value));
+    const oe = n('sl-oe') || 0, od = n('sl-od') || 0, adv = n('sl-adv'); if ([oe, od].some(v => !(v >= 0)) || (adv != null && !(adv >= 0))) return toast('Amounts must be 0 or more');
+    if ((oe || od) && !$('sl-note').value.trim()) return toast('Give the reason for the bonus or deduction');
+    try { await api.setPayslipExtras(sel.id, oe, od, $('sl-note').value.trim() || null, adv); toast('Saved and worked out'); VIEWS.payroll(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
+
+/* ---------- Accounting ---------- */
+let accRange = 'month', accFrom = null, accTo = null, ledgerAcct = null;
+const accRanges = () => { const t = today(), m0 = monthStart(t), lm = monthStart(addDays(m0, -1)); return { month: [m0, t, 'This month'], last: [lm, monthEnd(lm), 'Last month'], year: [t.slice(0, 4) + '-01-01', t, 'This year'], all: ['2000-01-01', t, 'Since the start'] }; };
+const accPeriod = () => { const R = accRanges(); return accRange === 'custom' ? [accFrom, accTo, `${fmtDate(accFrom)} to ${fmtDate(accTo)}`] : R[accRange]; };
+const periodBar = (asOf) => { const R = accRanges(); return `<div class="row noprint" style="gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:end">${asOf ? `<div><label for="acc-to">On this date</label><input id="acc-to" type="date" value="${accTo || today()}" style="width:auto"></div>` : Object.entries(R).map(([k, v]) => `<button class="btn small ${accRange === k ? '' : 'ghost'}" data-acr="${k}">${v[2]}</button>`).join('') + `<div><label for="acc-f" class="hidden">From</label><input id="acc-f" type="date" value="${accPeriod()[0]}" style="width:auto"></div><div><label for="acc-t" class="hidden">To</label><input id="acc-t" type="date" value="${accPeriod()[1]}" style="width:auto"></div>`}<button class="btn small ghost" data-acc-print>Print</button><button class="btn small ghost" data-acc-csv>Download for Excel</button></div>`; };
+const periodWire = (redraw, csv, extra) => { $('view').onclick = e => { const b = e.target.closest('[data-acr]'); if (b) { accRange = b.dataset.acr; redraw(); return; } if (e.target.closest('[data-acc-print]')) window.print(); if (e.target.closest('[data-acc-csv]')) csv(); if (extra) extra(e); };
+  const ch = () => { const f = $('acc-f')?.value, t = $('acc-t')?.value; if (f && t && f <= t) { accRange = 'custom'; accFrom = f; accTo = t; redraw(); } };
+  if ($('acc-f')) { $('acc-f').onchange = ch; $('acc-t').onchange = ch; } if ($('acc-to')) $('acc-to').onchange = e => { accTo = e.target.value || today(); redraw(); }; };
+const amtTable = (rows, total, totalLabel) => `<table><tbody>${rows.map(r => `<tr><td>${esc(r.account)} <span class="muted" style="font-size:12px">${esc(r.code)}</span></td><td class="r num">${money(r.amount)}</td></tr>`).join('') || '<tr><td class="muted" colspan="2">Nothing yet.</td></tr>'}${totalLabel ? `<tr><td><b>${totalLabel}</b></td><td class="r num"><b>${money(total)}</b></td></tr>` : ''}</tbody></table>`;
+
+VIEWS.pnl = async () => {
+  const [from, to, label] = accPeriod(); const head = title('Profit and loss', label);
+  setView(head + periodBar() + '<p class="muted">Loading…</p>');
+  let rows = []; try { rows = await api.pnl(from, to); } catch (e) { setView(head + periodBar() + `<p>Could not load: ${esc(errMsg(e))}</p>`); periodWire(VIEWS.pnl, () => {}); return; }
+  const inc = rows.filter(r => r.type === 'income'), cos = rows.filter(r => r.type === 'expense' && r.code < '6000'), run = rows.filter(r => r.type === 'expense' && r.code >= '6000');
+  const S2 = a => a.reduce((x, r) => x + Number(r.amount), 0), I = S2(inc), C = S2(cos), O = S2(run), GP = I - C, NP = GP - O;
+  setView(head + periodBar() + statRow([stat('Income', I), stat('Gross profit', GP, GP < 0 ? 'bad' : ''), stat('Net profit', NP, NP < 0 ? 'bad' : 'good'), stat('Gross margin', I ? Math.round(GP / I * 100) + '%' : '—')]) + `
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;align-items:start">
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Income</h2>${amtTable(inc, I, 'Total income')}</section>
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Cost of sales</h2>${amtTable(cos, C, 'Total cost of sales')}<p style="margin:10px 0 0"><b>Gross profit: ${money(GP)}</b></p></section>
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Running costs</h2>${amtTable(run, O, 'Total running costs')}<p style="margin:10px 0 0;font-size:20px"><b>Net profit: <span style="color:${NP < 0 ? 'var(--chilli)' : 'var(--ok)'}">${money(NP)}</span></b></p></section>
+  </div><p class="muted" style="font-size:13px">Built from every sale, cash-up, delivery, expense and payroll. Food and drinks used are costed at the average price paid. Days not yet cashed up count the sales without a cash gap.</p>`);
+  periodWire(VIEWS.pnl, () => csvDownload(`SOGO profit and loss ${from} to ${to}.csv`, [['Section','Code','Account','Amount'], ...inc.map(r => ['Income', r.code, r.account, r.amount]), ['', '', 'Total income', r2(I)], ...cos.map(r => ['Cost of sales', r.code, r.account, r.amount]), ['', '', 'Gross profit', r2(GP)], ...run.map(r => ['Running costs', r.code, r.account, r.amount]), ['', '', 'Net profit', r2(NP)]]));
+};
+
+VIEWS.bsheet = async () => {
+  const to = accTo || today(); const head = title('Balance sheet', 'On ' + fmtDate(to));
+  setView(head + periodBar(true) + '<p class="muted">Loading…</p>');
+  let rows = []; try { rows = await api.balanceSheet(to); } catch (e) { setView(head + periodBar(true) + `<p>Could not load: ${esc(errMsg(e))}</p>`); periodWire(VIEWS.bsheet, () => {}); return; }
+  const g = k => rows.filter(r => r.section === k), S2 = a => a.reduce((x, r) => x + Number(r.amount), 0), A = S2(g('assets')), L = S2(g('liabilities')), Q = S2(g('equity')), ok = Math.abs(A - L - Q) < 0.01;
+  setView(head + periodBar(true) + statRow([stat('What SOGO owns', A), stat('What SOGO owes', L), stat("Owner's share", Q), stat('Balances', ok ? 'Yes' : 'No, check', ok ? 'good' : 'bad')]) + `
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:14px;align-items:start">
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">What SOGO owns</h2>${amtTable(g('assets'), A, 'Total')}</section>
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">What SOGO owes</h2>${amtTable(g('liabilities'), L, 'Total')}<h2 style="font-size:24px;margin:14px 0 6px">Owner's share</h2>${amtTable(g('equity'), Q, 'Total')}<p style="margin:10px 0 0"><b>Owes plus owner's share: ${money(L + Q)}</b></p></section>
+  </div><p class="muted" style="font-size:13px">Machines, furniture and money the owner put in are not here until you post them as a journal (Accounting, Journals), for example as opening balances.</p>`);
+  periodWire(VIEWS.bsheet, () => csvDownload(`SOGO balance sheet ${to}.csv`, [['Section','Code','Account','Amount'], ...rows.map(r => [r.section, r.code, r.account, r.amount]), ['', '', 'Total assets', r2(A)], ['', '', 'Total liabilities', r2(L)], ['', '', 'Total equity', r2(Q)]]));
+};
+
+VIEWS.ledger = async () => {
+  const to = accTo || today(); const head = title('Trial balance & ledger', 'On ' + fmtDate(to));
+  setView(head + periodBar(true) + '<p class="muted">Loading…</p>');
+  let tb = []; try { tb = await api.trialBalance(to); } catch (e) { setView(head + periodBar(true) + `<p>Could not load: ${esc(errMsg(e))}</p>`); periodWire(VIEWS.ledger, () => {}); return; }
+  const D = tb.reduce((a, r) => a + Number(r.debit), 0), C = tb.reduce((a, r) => a + Number(r.credit), 0);
+  setView(head + periodBar(true) + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:14px;align-items:start">
+    <section class="card scroll"><h2 style="font-size:24px;margin-bottom:6px">Trial balance</h2><table class="stack"><thead><tr><th>Code</th><th>Account</th><th class="r">Debit</th><th class="r">Credit</th></tr></thead><tbody>
+      ${tb.filter(r => Number(r.debit) || Number(r.credit)).map(r => `<tr data-led="${r.account_id}" style="cursor:pointer" ${r.account_id === ledgerAcct ? 'aria-selected="true"' : ''}><td>${esc(r.code)}</td><td>${esc(r.account)}</td><td class="r num">${Number(r.debit) ? money(r.debit) : ''}</td><td class="r num">${Number(r.credit) ? money(r.credit) : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No entries yet.</td></tr>'}
+      <tr><td></td><td><b>Totals</b> ${Math.abs(D - C) < 0.01 ? '<span class="pill good">Balanced</span>' : '<span class="pill bad">Not balanced</span>'}</td><td class="r num"><b>${money(D)}</b></td><td class="r num"><b>${money(C)}</b></td></tr></tbody></table>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">Tap an account to see every entry in it.</p></section>
+    <section id="led-box">${ledgerAcct ? '<div class="card muted">Loading…</div>' : '<div class="card muted">Tap an account to open its ledger.</div>'}</section></div>`);
+  periodWire(VIEWS.ledger, () => csvDownload(`SOGO trial balance ${to}.csv`, [['Code','Account','Type','Debit','Credit'], ...tb.map(r => [r.code, r.account, r.type, r.debit, r.credit])]), e => { const r = e.target.closest('[data-led]'); if (r) { ledgerAcct = +r.dataset.led; VIEWS.ledger(); } });
+  if (ledgerAcct) { const acc = tb.find(r => r.account_id === ledgerAcct); let lines = [];
+    try { lines = (await api.glLines(null, to)).filter(l => l.account_id === ledgerAcct); } catch (e) { $('led-box').innerHTML = `<div class="card">Could not load: ${esc(errMsg(e))}</div>`; return; }
+    const debitNormal = acc && ['asset','expense'].includes(acc.type); let bal = 0;
+    const rows = lines.map(l => { bal += debitNormal ? Number(l.debit) - Number(l.credit) : Number(l.credit) - Number(l.debit); return { ...l, bal }; }).reverse().slice(0, 300);
+    $('led-box').innerHTML = `<div class="card scroll"><h2 style="font-size:24px;margin-bottom:6px">${esc(acc?.account || '')}</h2><table class="stack"><thead><tr><th>Date</th><th>What</th><th class="r">In</th><th class="r">Out</th><th class="r">Balance</th></tr></thead><tbody>${rows.map(l => `<tr><td>${fmtDate(l.entry_date)}</td><td>${esc(l.source)}<div class="muted" style="font-size:12px">${esc(l.memo || '')}</div></td><td class="r num">${Number(debitNormal ? l.debit : l.credit) ? money(debitNormal ? l.debit : l.credit) : ''}</td><td class="r num">${Number(debitNormal ? l.credit : l.debit) ? money(debitNormal ? l.credit : l.debit) : ''}</td><td class="r num"><b>${money(l.bal)}</b></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No entries.</td></tr>'}</tbody></table>${lines.length > 300 ? '<p class="muted">Showing the latest 300.</p>' : ''}</div>`; }
+};
+
+VIEWS.journals = async () => {
+  const head = title('Journals', 'For opening balances, money the owner puts in or takes out, machines bought, and corrections');
+  setView(head + '<p class="muted">Loading…</p>');
+  let js = [], accts = [];
+  try { [js, accts] = await Promise.all([api.journals(), api.glAccounts()]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const J = canDo('journals'), an = id => { const a = accts.find(x => x.id === id); return a ? `${a.code} ${a.name}` : id; };
+  const opts = accts.filter(a => a.active).map(a => `<option value="${a.id}">${esc(a.code)} ${esc(a.name)}</option>`).join('');
+  const line = () => `<tr data-jl><td><select data-ja aria-label="Account" style="min-width:200px"><option value="">Choose account</option>${opts}</select></td><td class="r"><input data-jd type="number" step="0.01" min="0" aria-label="Debit" style="max-width:110px;text-align:right"></td><td class="r"><input data-jc type="number" step="0.01" min="0" aria-label="Credit" style="max-width:110px;text-align:right"></td><td><input data-jn maxlength="120" aria-label="Line note"></td></tr>`;
+  setView(head + `${J ? `<form class="card grid" id="f-jnl" style="margin-bottom:14px;gap:10px"><h2 style="font-size:24px">New journal</h2>
+    <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px"><div><label for="jn-d">Date</label><input id="jn-d" type="date" value="${today()}"></div><div style="grid-column:span 2"><label for="jn-m">What it is for</label><input id="jn-m" maxlength="200" placeholder="Opening balances on 1 January"></div></div>
+    <div class="scroll"><table><thead><tr><th>Account</th><th class="r">Debit (in)</th><th class="r">Credit (out)</th><th>Note</th></tr></thead><tbody id="jn-lines">${line()}${line()}</tbody></table></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn small ghost" data-jl-add>Add a line</button><span id="jn-tot" class="muted"></span><span style="flex:1"></span><button class="btn">Save as draft</button></div>
+    <p class="muted" style="font-size:13px;margin:0">Debits must equal credits. Example: owner puts $500 in the bank: debit Bank $500, credit Owner's capital $500. Opening balances: debit what SOGO owns, credit what it owes, and put the difference to Opening balances.</p></form>` : ''}
+  <section class="card scroll"><h2 style="font-size:24px;margin-bottom:6px">Journals</h2><table class="stack"><thead><tr><th>#</th><th>Date</th><th>What it is for</th><th>Lines</th><th class="r">Amount</th><th></th></tr></thead><tbody>
+    ${js.map(j => { const ls = j.journal_lines || []; const amt = ls.reduce((a, l) => a + Number(l.debit), 0); return `<tr><td>${j.id}</td><td>${fmtDate(j.entry_date)}</td><td>${esc(j.memo)}</td><td style="font-size:13px">${ls.map(l => `${esc(an(l.account_id))}: ${Number(l.debit) ? 'in ' + money(l.debit) : 'out ' + money(l.credit)}`).join('<br>')}</td><td class="r num">${money(amt)}</td><td>${j.status === 'posted' ? '<span class="pill good">Posted</span>' : J ? `<button class="btn small" data-jpost="${j.id}">Post</button> <button class="btn small ghost" data-jdel="${j.id}">Remove</button>` : '<span class="pill warn">Draft</span>'}</td></tr>`; }).join('') || '<tr><td colspan="6" class="muted">No journals yet.</td></tr>'}</tbody></table></section>`);
+  const tot = () => { let d = 0, c = 0; document.querySelectorAll('[data-jl]').forEach(r => { d += parseFloat(r.querySelector('[data-jd]').value) || 0; c += parseFloat(r.querySelector('[data-jc]').value) || 0; }); if ($('jn-tot')) $('jn-tot').innerHTML = `Debits ${money(d)} · Credits ${money(c)} ${Math.abs(d - c) < 0.005 && d > 0 ? '<span class="pill good">Balanced</span>' : '<span class="pill warn">Not balanced</span>'}`; return [r2(d), r2(c)]; };
+  if ($('f-jnl')) { tot(); $('f-jnl').oninput = tot;
+    $('f-jnl').onsubmit = async e => { e.preventDefault(); const memo = $('jn-m').value.trim(); if (memo.length < 3) return toast('Say what the journal is for'); const lines = []; let bad = '';
+      document.querySelectorAll('[data-jl]').forEach(r => { const a = r.querySelector('[data-ja]').value, d = r2(parseFloat(r.querySelector('[data-jd]').value) || 0), c = r2(parseFloat(r.querySelector('[data-jc]').value) || 0);
+        if (!a && !d && !c) return; if (!a) bad = 'Choose an account on every line'; if (d && c) bad = 'A line has either a debit or a credit, not both'; if (!d && !c) bad = 'Every line needs an amount'; if (d < 0 || c < 0) bad = 'Amounts cannot be below 0';
+        lines.push({ account_id: +a, debit: d, credit: c, note: r.querySelector('[data-jn]').value.trim() || null }); });
+      if (bad) return toast(bad); if (lines.length < 2) return toast('A journal needs at least two lines'); const [d, c] = tot(); if (d !== c) return toast('Debits and credits must be equal');
+      try { await api.saveJournal({ entry_date: $('jn-d').value || today(), memo }, lines); toast('Saved as draft. Post it to put it in the books.'); VIEWS.journals(); } catch (err) { toast('Not saved: ' + errMsg(err)); } }; }
+  $('view').onclick = async e => { if (e.target.closest('[data-jl-add]')) { $('jn-lines').insertAdjacentHTML('beforeend', line()); return; }
+    const p = e.target.closest('[data-jpost]'), d = e.target.closest('[data-jdel]');
+    if (p) { try { await api.postJournal(+p.dataset.jpost); toast('Posted to the books'); VIEWS.journals(); } catch (err) { toast('Not posted: ' + errMsg(err)); } }
+    if (d) { try { await api.deleteJournal(+d.dataset.jdel); toast('Draft removed'); VIEWS.journals(); } catch (err) { toast(errMsg(err)); } } };
+};
+
+VIEWS.cashbank = async () => {
+  const head = title('Cash, bank & tax', 'Money in each place, what is owed to ZIMRA and NSSA, and paying it');
+  setView(head + '<p class="muted">Loading…</p>');
+  let tb = [], accts = [], tp = [], mv = [];
+  try { [tb, accts, tp, mv] = await Promise.all([api.trialBalance(today()), api.glAccounts(), api.taxPayments(), api.transfers()]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const bal = key => { const a = accts.find(x => x.system_key === key); const r = a && tb.find(t => t.account_id === a.id); return r ? Number(r.debit) - Number(r.credit) : 0; };
+  const owe = key => -bal(key); const J = canDo('journals');
+  setView(head + `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start">
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Money</h2><table><tbody>${MONEY_KEYS.concat([['uncounted','Takings not yet cashed up']]).map(([k, l]) => `<tr><td>${l}</td><td class="r num" style="${bal(k) < -0.004 ? 'color:var(--chilli)' : ''}">${money(bal(k))}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="r num"><b>${money(MONEY_KEYS.reduce((a, [k]) => a + bal(k), 0) + bal('uncounted'))}</b></td></tr></tbody></table>
+      <p class="muted" style="font-size:13px;margin:8px 0 0">A minus means more was recorded as paid out than came in: check for a missing cash-up, a missing opening balance or a wrong payment method.</p></section>
+    <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Owed to ZIMRA, NSSA and others</h2><table><tbody>${Object.entries(LIAB).map(([k, l]) => `<tr><td>${l}</td><td class="r num">${money(owe(k))}</td></tr>`).join('')}<tr><td>Wages not yet paid</td><td class="r num">${money(owe('wages_payable'))}</td></tr><tr><td>Suppliers</td><td class="r num">${money(owe('creditors'))}</td></tr><tr><td>Bottle deposits held</td><td class="r num">${money(owe('deposits'))}</td></tr></tbody></table></section>
+    ${J ? `<form class="card grid" id="f-tax"><h2 style="font-size:24px">Pay tax or a levy</h2>
+      <div><label for="tx-l">What</label><select id="tx-l">${Object.entries(LIAB).map(([k, l]) => `<option value="${k}" data-owe="${r2(owe(k))}">${l} (owed ${money(owe(k))})</option>`).join('')}</select></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="tx-a">Amount ($)</label><input id="tx-a" type="number" step="0.01" min="0" value="${owe('paye') > 0 ? r2(owe('paye')) : ''}"></div><div><label for="tx-m">Paid from</label><select id="tx-m">${Object.entries(PAYM).map(([k, l]) => `<option value="${k}" ${k === 'bank' ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="tx-d">Date</label><input id="tx-d" type="date" max="${today()}" value="${today()}"></div><div><label for="tx-r">Reference</label><input id="tx-r" maxlength="80" placeholder="ZIMRA receipt no."></div></div>
+      <button class="btn">Save payment</button></form>
+    <form class="card grid" id="f-move"><h2 style="font-size:24px">Move money</h2><p class="muted" style="margin:0;font-size:14px">For example cash banked, or EcoCash cashed out.</p>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="mv-f">From</label><select id="mv-f">${MONEY_KEYS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div><label for="mv-t">To</label><select id="mv-t">${MONEY_KEYS.map(([k, l]) => `<option value="${k}" ${k === 'bank' ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="mv-a">Amount ($)</label><input id="mv-a" type="number" step="0.01" min="0"></div><div><label for="mv-d">Date</label><input id="mv-d" type="date" max="${today()}" value="${today()}"></div></div>
+      <div><label for="mv-n">Note</label><input id="mv-n" maxlength="160" placeholder="Cash banked at CBZ"></div><button class="btn">Save</button></form>` : ''}
+    <section class="card scroll" style="grid-column:1/-1"><h2 style="font-size:24px;margin-bottom:6px">Recent tax payments and money moved</h2><table class="stack"><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th></tr></thead><tbody>
+      ${[...tp.map(t => ({ d: t.paid_on, w: `${LIAB[t.liability]} paid from ${PAYM[t.method] || t.method}${t.reference ? ' · ' + t.reference : ''}`, a: t.amount })), ...mv.map(m => ({ d: m.moved_on, w: `${MONEY_KEYS.find(x => x[0] === m.from_key)?.[1]} to ${MONEY_KEYS.find(x => x[0] === m.to_key)?.[1]}${m.note ? ' · ' + m.note : ''}`, a: m.amount }))].sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 50).map(x => `<tr><td>${fmtDate(x.d)}</td><td>${esc(x.w)}</td><td class="r num">${money(x.a)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">None yet.</td></tr>'}</tbody></table></section></div>`);
+  if ($('tx-l')) $('tx-l').onchange = e => { const o = e.target.selectedOptions[0].dataset.owe; $('tx-a').value = Number(o) > 0 ? o : ''; };
+  if ($('f-tax')) $('f-tax').onsubmit = async e => { e.preventDefault(); const a = r2(parseFloat($('tx-a').value)); if (!(a > 0)) return toast('Fill in the amount');
+    try { await api.addTaxPayment({ liability: $('tx-l').value, amount: a, method: $('tx-m').value, paid_on: $('tx-d').value || today(), reference: $('tx-r').value.trim() || null }); toast('Payment saved'); VIEWS.cashbank(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  if ($('f-move')) $('f-move').onsubmit = async e => { e.preventDefault(); const a = r2(parseFloat($('mv-a').value)); if (!(a > 0)) return toast('Fill in the amount'); if ($('mv-f').value === $('mv-t').value) return toast('Choose two different places');
+    try { await api.addTransfer({ from_key: $('mv-f').value, to_key: $('mv-t').value, amount: a, moved_on: $('mv-d').value || today(), note: $('mv-n').value.trim() || null }); toast('Saved'); VIEWS.cashbank(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
+
+VIEWS.coa = async () => {
+  const head = title('Chart of accounts', 'Every sale, cost and payment lands in one of these');
+  setView(head + '<p class="muted">Loading…</p>');
+  let accts = []; try { accts = await api.glAccounts(); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const J = canDo('journals', 'admin_settings'); const TY = { asset: 'Owns (asset)', liability: 'Owes (liability)', equity: "Owner's share", income: 'Income', expense: 'Cost' };
+  setView(head + `${J ? `<form class="card row" id="f-acct" style="gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:14px"><div><label for="ac-c">Code</label><input id="ac-c" maxlength="6" inputmode="numeric" placeholder="1300" style="max-width:110px"></div><div style="flex:1 1 220px"><label for="ac-n">Name</label><input id="ac-n" maxlength="80" placeholder="Kitchen equipment"></div><div><label for="ac-t">Type</label><select id="ac-t" style="width:auto">${Object.entries(TY).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><button class="btn">Add account</button></form>` : ''}
+  <section class="card scroll"><table class="stack"><thead><tr><th>Code</th><th>Name</th><th>Type</th><th>In use</th><th></th></tr></thead><tbody>
+    ${accts.map(a => `<tr data-acct="${a.id}"><td>${esc(a.code)}</td><td>${J ? `<input data-an value="${esc(a.name)}" maxlength="80" aria-label="Account name">` : esc(a.name)}${a.system_key ? ' <span class="pill">Used by the system</span>' : ''}</td><td>${TY[a.type]}</td><td>${J && !a.system_key ? `<input type="checkbox" data-aa ${a.active ? 'checked' : ''} aria-label="In use" style="width:22px;min-height:22px">` : (a.active ? 'Yes' : 'No')}</td><td>${J ? `<button class="btn small ghost" data-asave="${a.id}">Save</button>` : ''}</td></tr>`).join('')}</tbody></table></section>`);
+  if ($('f-acct')) $('f-acct').onsubmit = async e => { e.preventDefault(); const code = $('ac-c').value.trim(), name = $('ac-n').value.trim(); if (!/^[0-9]{3,6}$/.test(code)) return toast('The code is 3 to 6 digits'); if (name.length < 2) return toast('Fill in the name');
+    try { await api.addGlAccount({ code, name, type: $('ac-t').value }); toast('Account added'); VIEWS.coa(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  $('view').onclick = async e => { const b = e.target.closest('[data-asave]'); if (!b) return; const r = b.closest('[data-acct]'); const patch = { name: r.querySelector('[data-an]').value.trim() }; const cb = r.querySelector('[data-aa]'); if (cb) patch.active = cb.checked;
+    if (patch.name.length < 2) return toast('Fill in the name'); try { await api.updateGlAccount(+b.dataset.asave, patch); toast('Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+};
 
 /* ---------- Items (like Zoho Items) ---------- */
 let itemsF = { type: 'all', q: '', sel: null };
@@ -1699,6 +2184,7 @@ VIEWS.expenses = async () => {
     <form class="card grid" id="f-exp"><h2 style="font-size:26px">Add an expense</h2>
       <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="x-date">Date</label><input id="x-date" type="date" value="${today()}"></div><div><label for="x-amt">Amount ($)</label><input id="x-amt" type="number" step="0.01" min="0" inputmode="decimal"></div></div>
       <div><label for="x-cat">Type</label><select id="x-cat">${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label for="x-paid">Paid by</label><select id="x-paid"><option value="cash">Cash</option><option value="ecocash">EcoCash</option><option value="bank">Bank</option><option value="swipe">Swipe</option><option value="zig">ZiG</option><option value="other">Other</option></select></div>
       <div><label for="x-sup">Paid to (optional)</label><select id="x-sup"><option value="">—</option>${cache.suppliers.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
       <div><label for="x-note">Note</label><input id="x-note" maxlength="200"></div>
       <button class="btn">Save</button></form>
@@ -1706,7 +2192,7 @@ VIEWS.expenses = async () => {
       <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Note</th><th class="r">Amount</th></tr></thead><tbody>${ex.map(x => `<tr><td>${fmtDate(x.spent_on)}</td><td>${esc(cname(x.category_id))}</td><td>${esc(x.note || '')}</td><td class="r num">${money(x.amount)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No expenses yet this month.</td></tr>'}</tbody></table></section>
   </div>`);
   $('f-exp').onsubmit = async e => { e.preventDefault(); const amt = parseFloat($('x-amt').value); if (!(amt > 0)) return toast('Fill in the amount');
-    try { await api.addExpense({ spent_on: $('x-date').value || today(), category_id: +$('x-cat').value, supplier_id: $('x-sup').value ? +$('x-sup').value : null, amount: amt, note: $('x-note').value.trim() || null }); toast('Expense saved'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+    try { await api.addExpense({ spent_on: $('x-date').value || today(), category_id: +$('x-cat').value, supplier_id: $('x-sup').value ? +$('x-sup').value : null, amount: amt, note: $('x-note').value.trim() || null, paid_by: $('x-paid').value }); toast('Expense saved'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
 };
 
 /* ---------- Menu & recipes ---------- */
@@ -1783,16 +2269,22 @@ VIEWS.menu = () => {
 
 /* ---------- Admin settings ---------- */
 let adminSec = 'switches';
-const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['payroll','Payroll & tax'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','alerts','payroll','lists','lock'], look: ['look'], audit: ['audit','backup'] };
+const ADMIN_TITLES = { admin: ['What SOGO uses', 'Switch parts of SOGO on or off. Nothing recorded is deleted.'], settings: ['Settings', 'Business details, logo, hours, money, alerts, payroll and tax, lists and the month-end lock'], look: ['Customisation', 'Colours, style and the wording on every screen'], audit: ['Audit log & backup', 'Who changed what, and a copy of everything'] };
+VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.audit = () => VIEWS.admin();
 const SWITCHES = [
   ['Till and back office', [['feature.send_to_kitchen','Send to kitchen button','For food cooked to order. Off: everything is paid and dished at the counter.'],['feature.kitchen_screen','Kitchen screen','Meat taken out of the fridge, plates left, leftovers.'],['feature.bottle_deposits','Bottle deposits','Deposit option at the till and paying deposits back.'],['feature.stock_take','Stock take page','Daily count against what the system expects.'],['feature.bar_empties','Bar & empties page','Empty bottle counts and returns to Delta.'],['feature.expenses','Expenses page','Day-to-day spending.'],['feature.calculator','Calculator on the till',''],['feature.offline','Keep working offline','Save on the device when the internet drops and send later.']]],
+  ['Back office', [['feature.payroll','Staff and payroll','Staff records, daily register, advances, payroll and payslips.'],['feature.accounting','Accounting','Profit and loss, balance sheet, ledger, journals, cash, bank and tax.']]],
   ['Customer website', [['site.show_prices','Show prices on the website',''],['site.order_whatsapp','Order by WhatsApp','The order basket that sends the order to your WhatsApp.'],['site.drive_in','Drive-in','Customers can ask for food to be brought to their car.'],['site.delivery','Delivery',''],['site.online_pay','Pay online (EcoCash / Visa)','Needs a payment company connected first. Shows as coming soon until then.'],['site.show_reviews','Customer reviews section','']]]
 ];
 const WORDING_KEYS = () => [...new Set([...TABS.map(t => t.label), 'Till', 'Orders', 'Kitchen', 'Fridge & stock', 'Stock take', 'Bar & empties', 'End of day', 'Reports', 'Expenses', 'Menu & recipes', 'Staff', 'Admin'])];
 VIEWS.admin = async () => {
   if (!canDo('admin_settings')) { setView(title('Admin') + '<p>Only the owner, or someone the owner allows, can change admin settings.</p>'); return; }
-  const nav = `<nav style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:thin" aria-label="Admin sections">${ADMIN_SECS.map(([k, l]) => `<button class="btn small ${adminSec === k ? '' : 'ghost'}" data-sec="${k}" aria-pressed="${adminSec === k}" style="flex:none;white-space:nowrap">${l}</button>`).join('')}</nav>`;
-  const head = title('Admin', 'Change how SOGO works, without a developer. Changes reach every till straight away.');
+  const page = ADMIN_PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'admin', pageSecs = ADMIN_PAGES[page];
+  if (!pageSecs.includes(adminSec)) adminSec = pageSecs[0];
+  const nav = pageSecs.length < 2 ? '' : `<nav style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:thin" aria-label="Admin sections">${ADMIN_SECS.filter(([k]) => pageSecs.includes(k)).map(([k, l]) => `<button class="btn small ${adminSec === k ? '' : 'ghost'}" data-sec="${k}" aria-pressed="${adminSec === k}" style="flex:none;white-space:nowrap">${l}</button>`).join('')}</nav>`;
+  const head = title(ADMIN_TITLES[page][0], ADMIN_TITLES[page][1]);
   const save = async (obj, msg) => { try { await api.saveSettings(obj); Object.assign(S, obj); applyLook(); toast(msg || 'Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
   const box = (inner) => setView(head + nav + inner);
   const sec = adminSec;
@@ -1827,6 +2319,35 @@ VIEWS.admin = async () => {
     $('lg-save').onclick = async () => { if (!lg) return; $('lg-save').disabled = true; $('lg-state').textContent = 'Saving…';
       try { const url = await api.uploadLogo(lg.blob); await save({ 'business.logo_url': url }, 'Logo saved. The website and every till show it now.'); VIEWS.admin(); } catch (err) { $('lg-save').disabled = false; $('lg-state').textContent = 'Not saved: ' + errMsg(err); } };
     if ($('lg-reset')) $('lg-reset').onclick = async () => { await save({ 'business.logo_url': '' }, 'Back to the original SOGO logo'); VIEWS.admin(); };
+  }
+  if (sec === 'payroll') {
+    const F = [['payroll.working_days','Working days in a month','For the daily rate (unpaid days, overtime)'],['payroll.hours_per_day','Hours in a working day',''],['payroll.overtime_rate','Overtime pay (times the hourly rate)',''],
+      ['payroll.nssa_employee_pct','NSSA from the employee (%)',''],['payroll.nssa_employer_pct','NSSA from SOGO (%)',''],['payroll.nssa_ceiling','NSSA only on pay up to ($ a month)',''],['payroll.aids_levy_pct','AIDS levy (% of PAYE)',''],
+      ['payroll.nec_employee_pct','NEC catering levy from the employee (%)','From your NEC notice'],['payroll.nec_employer_pct','NEC catering levy from SOGO (%)',''],['payroll.nec_cap','Most NEC levy per person ($, 0 = no limit)',''],
+      ['payroll.zimdef_pct','ZIMDEF levy paid by SOGO (%)',''],['payroll.wcif_pct','Workers compensation (APWCS) paid by SOGO (%)','Rate on your NSSA APWCS notice']];
+    let tables = []; try { tables = await api.taxTables(); } catch (e) {}
+    const cur = tables[0];
+    box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:14px;align-items:start">
+      <form class="card grid" id="f-payset" style="gap:10px"><h2 style="font-size:24px">Rates</h2><p class="muted" style="margin:0;font-size:14px">Starting values from public sources. Check them against your latest ZIMRA, NSSA and NEC notices.</p>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px">${F.map(([k, l, h]) => `<div><label for="ps-${k}">${l}</label><input id="ps-${k}" data-ps="${k}" type="number" step="0.01" min="0" value="${setN(k)}">${h ? `<div class="muted" style="font-size:12px">${h}</div>` : ''}</div>`).join('')}</div>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:500"><input type="checkbox" id="ps-same" ${S['payroll.same_person_ok'] ? 'checked' : ''} style="width:22px;min-height:22px;flex:none">The same person may prepare and approve payroll (only if one person runs payroll)</label>
+        <label style="display:flex;gap:8px;align-items:flex-start;margin:0;font-weight:500"><input type="checkbox" id="ps-jnl" ${S['accounts.journal_second_person'] ? 'checked' : ''} style="width:22px;min-height:22px;flex:none">Journals must be posted by someone other than the person who wrote them</label>
+        <button class="btn">Save rates</button></form>
+      <form class="card grid" id="f-taxtbl" style="gap:10px"><h2 style="font-size:24px">PAYE table (USD, monthly)</h2>
+        <p class="muted" style="margin:0;font-size:14px">${cur ? `In use from ${fmtDate(cur.effective_from)}. ${esc(cur.note || '')}` : 'No table yet.'} Tax = taxable pay × rate − deduct, using the band the pay falls in.</p>
+        <div class="scroll"><table><thead><tr><th class="r">Pay above ($)</th><th class="r">Rate (%)</th><th class="r">Deduct ($)</th><th></th></tr></thead><tbody id="tt-rows">${(cur?.bands || [{ over: 0, rate: 0, deduct: 0 }]).map(b => `<tr data-tt><td class="r"><input data-to type="number" step="0.01" min="0" value="${b.over}" aria-label="Pay above" style="max-width:110px;text-align:right"></td><td class="r"><input data-tr type="number" step="0.01" min="0" max="100" value="${b.rate}" aria-label="Rate" style="max-width:90px;text-align:right"></td><td class="r"><input data-td type="number" step="0.01" min="0" value="${b.deduct}" aria-label="Deduct" style="max-width:100px;text-align:right"></td><td><button type="button" class="btn small ghost" data-tt-del aria-label="Remove band">×</button></td></tr>`).join('')}</tbody></table></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end"><button type="button" class="btn small ghost" data-tt-add>Add a band</button><div><label for="tt-from">Starts on</label><input id="tt-from" type="date" value="${today().slice(0, 4)}-01-01" style="width:auto"></div><div style="flex:1 1 180px"><label for="tt-note">Note</label><input id="tt-note" maxlength="200" placeholder="ZIMRA USD tables 2027"></div></div>
+        <button class="btn">Save PAYE table</button>
+        ${tables.length > 1 ? `<details><summary class="muted">Earlier tables</summary>${tables.slice(1).map(t => `<p style="font-size:13px;margin:6px 0">From ${fmtDate(t.effective_from)}: ${t.bands.map(b => `above ${money(b.over)} ${b.rate}% less ${money(b.deduct)}`).join('; ')}</p>`).join('')}</details>` : ''}</form></div>`);
+    $('f-payset').onsubmit = e => { e.preventDefault(); const o = {}; let bad = ''; document.querySelectorAll('[data-ps]').forEach(i => { const v = parseFloat(i.value); if (!(v >= 0)) bad = 'Rates must be 0 or more'; o[i.dataset.ps] = v; });
+      if (o['payroll.working_days'] < 1 || o['payroll.hours_per_day'] < 1) bad = 'Working days and hours must be at least 1'; if (['payroll.nssa_employee_pct','payroll.nssa_employer_pct','payroll.aids_levy_pct','payroll.nec_employee_pct','payroll.nec_employer_pct','payroll.zimdef_pct','payroll.wcif_pct'].some(k => o[k] > 100)) bad = 'A percentage cannot be over 100';
+      if (bad) return toast(bad); o['payroll.same_person_ok'] = $('ps-same').checked; o['accounts.journal_second_person'] = $('ps-jnl').checked; save(o, 'Rates saved. They apply the next time payroll is worked out.'); };
+    $('view').onclick = e => { adminNav(e); if (e.target.closest('[data-tt-add]')) $('tt-rows').insertAdjacentHTML('beforeend', '<tr data-tt><td class="r"><input data-to type="number" step="0.01" min="0" aria-label="Pay above" style="max-width:110px;text-align:right"></td><td class="r"><input data-tr type="number" step="0.01" min="0" max="100" aria-label="Rate" style="max-width:90px;text-align:right"></td><td class="r"><input data-td type="number" step="0.01" min="0" value="0" aria-label="Deduct" style="max-width:100px;text-align:right"></td><td><button type="button" class="btn small ghost" data-tt-del aria-label="Remove band">×</button></td></tr>');
+      const d = e.target.closest('[data-tt-del]'); if (d && document.querySelectorAll('[data-tt]').length > 1) d.closest('tr').remove(); };
+    $('f-taxtbl').onsubmit = async e => { e.preventDefault(); const bands = [...document.querySelectorAll('[data-tt]')].map(r => ({ over: parseFloat(r.querySelector('[data-to]').value), rate: parseFloat(r.querySelector('[data-tr]').value), deduct: parseFloat(r.querySelector('[data-td]').value) })).sort((a, b) => a.over - b.over);
+      if (bands.some(b => !(b.over >= 0) || !(b.rate >= 0 && b.rate <= 100) || !(b.deduct >= 0))) return toast('Fill in every band: amounts 0 or more, rates 0 to 100'); if (bands[0].over !== 0) return toast('The first band must start at 0');
+      if (new Set(bands.map(b => b.over)).size !== bands.length) return toast('Two bands start at the same amount'); if (!$('tt-from').value) return toast('Choose the start date');
+      try { await api.setTaxTable($('tt-from').value, bands, $('tt-note').value.trim() || null); toast('PAYE table saved'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
   }
   if (sec === 'hours') {
     const D = [['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']]; const h = S['business.hours'] || {};
@@ -1921,14 +2442,14 @@ function adminNav(e) { const b = e.target.closest('[data-sec]'); if (b) { adminS
 
 /* ---------- Staff ---------- */
 VIEWS.staff = async () => {
-  setView(title('Staff') + '<p class="muted">Loading…</p>');
+  setView(title('Users & roles') + '<p class="muted">Loading…</p>');
   let list = [], rp = [], spm = [];
-  try { [list, rp, spm] = await Promise.all([api.listStaff(), api.rolePerms(), api.staffPerms()]); } catch (e) { setView(title('Staff') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  try { [list, rp, spm] = await Promise.all([api.listStaff(), api.rolePerms(), api.staffPerms()]); } catch (e) { setView(title('Users & roles') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
   const roles = ['manager','till','kitchen','bar'];
   const has = (r, k) => rp.some(x => x.role === r && x.permission === k);
   const areas = [...new Set(PERMS.map(p => p.area))];
   const override = (u, k) => { const o = spm.find(x => x.user_id === u && x.permission === k); return o ? (o.allowed ? 'allow' : 'block') : 'default'; };
-  setView(title('Staff', 'Who can sign in, and what they can do') + `
+  setView(title('Users & roles', 'Who can sign in, and what they can do. Staff pay records are under Staff & payroll.') + `
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
     <section class="card scroll" style="grid-column:1/-1"><table class="stack"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Permissions</th></tr></thead><tbody>${list.map(s => { const n = spm.filter(x => x.user_id === s.user_id).length; return `<tr><td><b>${esc(s.full_name)}</b></td><td>${esc(showLogin(s.email))}</td><td>${esc(ROLE_NAME[s.role])}</td><td>${s.active ? '<span class="pill good">Active</span>' : '<span class="pill bad">Blocked</span>'}</td><td>${s.role === 'owner' ? '<span class="muted">Can do everything</span>' : `<button class="btn small ghost" data-exc="${esc(s.user_id)}">Exceptions${n ? ` (${n})` : ''}</button>`}</td></tr>
       ${s.role === 'owner' ? '' : `<tr class="hidden" data-exc-row="${esc(s.user_id)}"><td colspan="5"><p class="muted" style="margin:0 0 6px">Only for this person. "As role" follows the ${esc(ROLE_NAME[s.role])} column below.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 12px">${PERMS.map(p => `<label style="display:grid;gap:2px;font-weight:500;font-size:14px">${esc(p.label)}<select data-sp="${esc(s.user_id)}|${p.key}" style="min-height:40px">${[['default', `As role (${has(s.role, p.key) ? 'yes' : 'no'})`], ['allow', 'Allow'], ['block', 'Block']].map(([v, l]) => `<option value="${v}" ${override(s.user_id, p.key) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></td></tr>`}`; }).join('')}</tbody></table></section>
