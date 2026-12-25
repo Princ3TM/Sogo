@@ -135,6 +135,7 @@ main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
       <button class="btn ghost" data-method="swipe" aria-pressed="false">Swipe</button>
       <button class="btn ghost" data-method="zig" aria-pressed="false">ZiG</button>
     </div>
+    <div class="muted" id="pay-zig" style="margin-top:-6px"></div>
     <div id="tender-wrap"><label for="pay-tender">Cash handed over</label><input id="pay-tender" type="number" inputmode="decimal" step="0.01" min="0"><div class="muted" id="pay-change" style="margin-top:6px"></div></div>
     <button class="btn maize" id="pay-confirm">Confirm payment</button>
   </div>
@@ -190,6 +191,7 @@ const UNIT = { kg: 'kg', g: 'g', piece: 'pieces', portion: 'portions', bottle: '
 const ul = u => UNIT[u] || u || '';
 const loginEmail = v => { v = String(v || '').trim(); if (v.includes('@')) return v.toLowerCase(); let d = v.replace(/\D/g, ''); if (d.length === 10 && d[0] === '0') d = '263' + d.slice(1); else if (d.length === 9 && d[0] === '7') d = '263' + d; return d.length >= 9 ? d + '@phone.sogo.invalid' : ''; };
 const showLogin = e => { const m = /^(\d+)@phone\.sogo\.invalid$/.exec(e || ''); return m ? '0' + m[1].slice(3).replace(/(\d{2})(\d{3})(\d+)/, '$1 $2 $3') : (e || ''); };
+const addOnce = (arr, x) => { if (!arr.includes(x)) arr.push(x); };
 const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16));
 const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
 const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timed? ?out|ERR_|Failed to send/i.test(String(e?.message || e || ''));
@@ -198,6 +200,24 @@ const PERMS = [['take_orders','Ring up orders on the till','Till'],['take_paymen
   ['record_deliveries','Record deliveries in','Stock'],['issue_to_kitchen','Take meat out of the fridge','Stock'],['record_waste','Record waste, breakage, flats and empties','Stock'],['stock_take','Do stock takes and counts','Stock'],['sign_off_stock','Sign off stock takes','Stock'],['adjust_stock','Correct stock (opening stock, mistakes)','Stock'],
   ['close_day','Cash up and close the day','Money'],['sign_off_day','Sign off the day','Money'],['expenses','Record expenses','Money'],['view_reports','See reports','Money'],['edit_menu','Change menu, prices, recipes and stock items','Setup']].map(([key, label, area]) => ({ key, label, area }));
 const ROLE_DEFAULTS = { manager: PERMS.map(p => p.key), till: ['take_orders','take_payment','deposit_refund','mark_ready','close_day'], kitchen: ['mark_ready','record_deliveries','record_waste','stock_take'], bar: ['mark_ready','record_deliveries','record_waste','stock_take'] };
+const SETTING_DEFAULTS = {
+  'business.name': 'Sadza on the Go', 'business.short_name': 'SOGO', 'business.tagline': 'Traditional Zimbabwean food & bar', 'business.phone': '', 'business.whatsapp': '', 'business.email': '',
+  'business.address': '', 'business.area': 'Eastlea, Harare', 'business.maps_link': '', 'business.facebook': '', 'business.instagram': '',
+  'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
+  'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
+  'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
+  'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
+  'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15,
+  'look.accent': 'cobalt', 'look.wording': {}, 'lock.locked_until': null
+};
+const PUBLIC_SETTING = k => k.startsWith('business.') || k.startsWith('site.');
+let S = { ...SETTING_DEFAULTS };
+const on = k => S[k] !== false;
+const w = t => (S['look.wording'] || {})[t] || t;
+const ACCENTS = { cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
+function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.cobalt; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]); }
+const PAY_NAME = { cash: 'Cash USD', ecocash: 'EcoCash', swipe: 'Swipe', zig: 'ZiG', online: 'Paid online' };
+const TYPE_NAME = { 'dine-in': 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery', 'drive-in': 'Drive-in' };
 const ROLE_NAME = { owner: 'Owner / MD', manager: 'Accountant / branch manager', till: 'Till operator', kitchen: 'Kitchen', bar: 'Bar' };
 
 /* ================= live store (Supabase) ================= */
@@ -263,6 +283,18 @@ const live = {
   updateRecipe: (mid, rid, qty) => q(sb.from('recipe_lines').update({ qty_per_plate: qty, is_estimate: false }).eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')),
   listStaff: () => q(sb.rpc('list_staff')),
   rolePerms: () => q(sb.from('role_permissions').select('*')),
+  settings: () => q(sb.from('app_settings').select('key,value')),
+  saveSettings: obj => q(sb.from('app_settings').upsert(Object.entries(obj).map(([key, value]) => ({ key, value, is_public: PUBLIC_SETTING(key) })), { onConflict: 'key' }).select('key')).then(r => { if (r.length !== Object.keys(obj).length) throw new Error('Not allowed for your role'); }),
+  auditLog: () => q(sb.from('audit_log').select('*').order('at', { ascending: false }).limit(150)),
+  addSupplier: row => q(sb.from('suppliers').insert(row).select('*')).then(r => r[0]),
+  updateSupplier: (id, patch) => q(sb.from('suppliers').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  addExpenseCat: row => q(sb.from('expense_categories').insert(row).select('*')).then(r => r[0]),
+  updateExpenseCat: (id, patch) => q(sb.from('expense_categories').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  addMaterial: row => q(sb.from('raw_materials').insert(row).select('*')).then(r => r[0]),
+  addMenuItem: row => q(sb.from('menu_items').insert(row).select('*')).then(r => r[0]),
+  addRecipeLine: row => q(sb.from('recipe_lines').insert(row).select('*')).then(r => r[0]),
+  removeRecipeLine: (mid, rid) => q(sb.from('recipe_lines').delete().eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  backup: async () => { const T = ['app_settings','menu_items','raw_materials','recipe_lines','suppliers','expense_categories','orders','order_lines','receipts','stock_events','stock_takes','day_closes','expenses','budgets','report_recipients','role_permissions','staff_permissions']; const out = {}; for (const t of T) { const { data, error } = await sb.from(t).select('*'); out[t] = error ? { error: error.message } : data; } return out; },
   staffPerms: () => q(sb.from('staff_permissions').select('*')),
   setRolePerm: (role, permission, on) => q(on ? sb.from('role_permissions').upsert({ role, permission }, { onConflict: 'role,permission', ignoreDuplicates: true }).select('role') : sb.from('role_permissions').delete().eq('role', role).eq('permission', permission).select('role')),
   setStaffPerm: (user_id, permission, v) => q(v === 'default' ? sb.from('staff_permissions').delete().eq('user_id', user_id).eq('permission', permission).select('user_id') : sb.from('staff_permissions').upsert({ user_id, permission, allowed: v === 'allow' }, { onConflict: 'user_id,permission' }).select('user_id')),
@@ -329,6 +361,7 @@ function makeDemo() {
   const closes = [{ business_date: Y, pos_total: 520.5, cash: 247, ecocash: 266.5, swipe: 0, online: 0, zig: 0, notes: 'EcoCash $7 short: one payment not received, following up', signed_off_by: null }];
   const cats = ['Salaries','Piece work / day workers','Rent','Repairs','ZESA electricity','Gas','Water','Transport (farm, Delta runs)','EcoCash / card fees','Equipment','Other'].map((name, i) => ({ id: i + 1, name }));
   const expenses = [{ id: xid++, spent_on: Y, category_id: 6, amount: 25, note: 'Gas refill' }, { id: xid++, spent_on: Y, category_id: 2, amount: 10, note: 'Day worker cleaning' }];
+  const dset = JSON.parse(JSON.stringify(SETTING_DEFAULTS)), audit = [];
   const rolePerms = JSON.parse(JSON.stringify(ROLE_DEFAULTS)), staffPerms = [], recips = [{ id: 1, name: 'Owner', email: 'owner@example.com', whatsapp: '+263 77 000 0000', daily: true, weekly: true, monthly: true, active: true }];
   const staffList = [['owner@sogo','Owner','owner'],['manager@sogo','Branch manager','manager'],['rudo@sogo','Rudo','till'],['chipo@sogo','Chipo','kitchen'],['kuda@sogo','Kuda','bar']].map(([email, full_name, role], i) => ({ user_id: 'u' + i, email, full_name, role, active: true, last_sign_in_at: null }));
 
@@ -458,6 +491,18 @@ function makeDemo() {
     async setRolePerm(role, permission, on) { if (staff.role !== 'owner') throw new Error('Only the owner changes permissions'); const a = rolePerms[role]; if (on && !a.includes(permission)) a.push(permission); if (!on) rolePerms[role] = a.filter(x => x !== permission); },
     async setStaffPerm(user_id, permission, v) { if (staff.role !== 'owner') throw new Error('Only the owner changes permissions'); const i = staffPerms.findIndex(x => x.user_id === user_id && x.permission === permission); if (i >= 0) staffPerms.splice(i, 1); if (v !== 'default') staffPerms.push({ user_id, permission, allowed: v === 'allow' }); },
     async recipients() { return recips; },
+    async settings() { return Object.entries(dset).map(([key, value]) => ({ key, value })); },
+    async saveSettings(obj) { if (!canDo('admin_settings')) throw new Error('Only the owner changes admin settings'); Object.assign(dset, obj); audit.unshift(...Object.keys(obj).map(k => ({ id: audit.length + 1, at: new Date().toISOString(), user_id: 'demo', table_name: 'app_settings', action: 'UPDATE', row_id: k, old_row: null, new_row: { key: k, value: obj[k] } }))); },
+    async auditLog() { return audit; },
+    async addSupplier(row) { const r = { id: sup.length + 1, active: true, ...row }; sup.push(r); return r; },
+    async updateSupplier(id, patch) { Object.assign(sup.find(x => x.id === id), patch); },
+    async addExpenseCat(row) { const r = { id: cats.length + 1, ...row }; cats.push(r); return r; },
+    async updateExpenseCat(id, patch) { Object.assign(cats.find(x => x.id === id), patch); },
+    async addMaterial(row) { const r = { id: mats.length + 1, unit: row.count_by, active: true, is_returnable_bottle: row.container === 'returnable', empty_deposit: 0, kitchen_issue: false, pack_name: null, per_pack: null, low_stock_level: null, ...row }; mats.push(r); return r; },
+    async addMenuItem(row) { if (menu.some(m => m.id === row.id)) throw new Error('An item with that name already exists'); const r = { description: '', ingredients: '', allergens: [], image_url: null, ...row }; menu.push(r); return r; },
+    async addRecipeLine(row) { if (rec.some(x => x.menu_item_id === row.menu_item_id && x.raw_material_id === row.raw_material_id)) throw new Error('That ingredient is already in this dish'); rec.push(row); return row; },
+    async removeRecipeLine(mid, rid2) { const i = rec.findIndex(x => x.menu_item_id === mid && x.raw_material_id === rid2); if (i >= 0) rec.splice(i, 1); },
+    async backup() { return { app_settings: dset, menu_items: menu, raw_materials: mats, recipe_lines: rec, suppliers: sup, orders, receipts, stock_events: events, day_closes: closes, expenses }; },
     async addRecipient(row) { if (staff.role !== 'owner') throw new Error('Only the owner sets who gets reports'); recips.push({ id: recips.length + 1, active: true, ...row }); },
     async removeRecipient(id) { const i = recips.findIndex(r => r.id === id); if (i >= 0) recips.splice(i, 1); },
     async createStaff(login, name, role, active, pw) { const em = loginEmail(login); const s = staffList.find(x => x.email.toLowerCase() === em); if (!s && !pw) return 'needs_password'; if (s) { Object.assign(s, { full_name: name, role, active }); return 'updated'; } staffList.push({ user_id: 'u' + staffList.length, email: em, full_name: name, role, active, last_sign_in_at: null }); return 'created'; },
@@ -480,8 +525,9 @@ async function sendOrKeep(op) { // returns { id } when sent now, { kept: true } 
   op.ref = op.ref || uuid(); op.at = new Date().toISOString(); op.by = staff.id;
   if (op.payload && !op.payload.client_ref) op.payload.client_ref = op.ref;
   if (demo || navigator.onLine) {
-    try { return { id: await runOp(op) }; } catch (e) { if (demo || !isNetErr(e)) throw e; }
+    try { return { id: await runOp(op) }; } catch (e) { if (demo || !isNetErr(e)) throw e; if (!on('feature.offline')) throw new Error('No internet. Offline saving is switched off, so this was not saved.'); }
   }
+  if (!on('feature.offline')) throw new Error('No internet. Offline saving is switched off, so this was not saved.');
   const box = outbox(); box.push(op);
   if (!store.set(OUTBOX, box)) throw new Error('No internet, and this device could not keep the record. Write it down.');
   drawSync(); return { kept: true };
@@ -565,9 +611,11 @@ const TABS = [ // shown when the person's role is listed, or they have one of th
   { id: 'reports', label: 'Reports', roles: [], need: ['view_reports'] },
   { id: 'expenses', label: 'Expenses', roles: [], need: ['expenses'] },
   { id: 'menu', label: 'Menu & recipes', roles: [], need: ['edit_menu'] },
-  { id: 'staff', label: 'Staff', roles: ['owner'], need: [] }
+  { id: 'staff', label: 'Staff', roles: ['owner'], need: [] },
+  { id: 'admin', label: 'Admin', roles: [], need: ['admin_settings'] }
 ];
-const myTabs = () => { const t = TABS.filter(t => t.roles.includes(staff.role) || (t.need.length && canDo(...t.need))); return t.length ? t : TABS.filter(t => t.id === 'orders'); };
+const TAB_FEATURE = { kitchen: 'feature.kitchen_screen', stocktake: 'feature.stock_take', empties: 'feature.bar_empties', expenses: 'feature.expenses' };
+const myTabs = () => { const t = TABS.filter(t => (!TAB_FEATURE[t.id] || on(TAB_FEATURE[t.id])) && (t.roles.includes(staff.role) || (t.need.length && canDo(...t.need)))); return t.length ? t : TABS.filter(t => t.id === 'orders'); };
 const can = (...roles) => roles.includes(staff.role);
 const canDo = (...ps) => staff.role === 'owner' || ps.some(p => (staff.perms || []).includes(p));
 
@@ -581,8 +629,9 @@ async function enter() {
   $('demo-flag').classList.toggle('hidden', !demo);
   $('who').textContent = `${staff.name} · ${ROLE_NAME[staff.role]}`;
   if (!staff.perms) staff.perms = ROLE_DEFAULTS[staff.role] || [];
-  try { [cache.menu, cache.materials, cache.suppliers, cache.recipes] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes()]); if (!demo) store.set('sogo_lists_v1', cache); }
+  try { let st; [cache.menu, cache.materials, cache.suppliers, cache.recipes, st] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes(), api.settings().catch(() => [])]); cache.settings = st; if (!demo) store.set('sogo_lists_v1', cache); }
   catch (e) { const c = !demo && store.get('sogo_lists_v1', null); if (c) { cache = c; toast('Offline: using the menu saved on this device'); } else toast('Could not load: ' + errMsg(e)); }
+  S = { ...SETTING_DEFAULTS }; (cache.settings || []).forEach(r => { S[r.key] = r.value; }); applyLook();
   drawSync(); flush();
   route();
 }
@@ -636,12 +685,12 @@ function route() {
   if (!staff) return;
   const tabs = myTabs(); let id = location.hash.slice(1);
   if (!tabs.find(t => t.id === id)) id = tabs[0].id;
-  $('tabs').innerHTML = tabs.map(t => `<a href="#${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${esc(t.label)}</a>`).join('');
+  $('tabs').innerHTML = tabs.map(t => `<a href="#${t.id}" ${t.id === id ? 'aria-current="page"' : ''}>${esc(w(t.label))}</a>`).join('');
   VIEWS[id]();
 }
 addEventListener('hashchange', route);
 const setView = html => { $('view').innerHTML = html; };
-const title = (h, sub, right) => `<div class="view-title"><div>${sub ? `<div class="muted">${sub}</div>` : ''}<h1>${h}</h1></div>${right || ''}</div>`;
+const title = (h, sub, right) => `<div class="view-title"><div>${sub ? `<div class="muted">${sub}</div>` : ''}<h1>${esc(w(h))}</h1></div>${right || ''}</div>`;
 const menuName = id => cache.menu.find(m => m.id === id)?.name || id;
 const mat = id => cache.materials.find(m => m.id === id);
 
@@ -671,7 +720,7 @@ VIEWS.till = () => {
     .qty button{width:40px;height:40px;border-radius:20px;border:1.5px solid var(--line);background:#fff;font-weight:800;font-size:18px}
     @media(max-width:860px){.till .ticket{position:static}}
   </style>
-  ${title('Till', fmtDate(today()), '<button class="btn ghost" id="t-calc" type="button">Calculator</button>')}
+  ${title('Till', fmtDate(today()), on('feature.calculator') ? '<button class="btn ghost" id="t-calc" type="button">Calculator</button>' : '')}
   <div class="till">
     <div class="items">
       <div class="chips" id="till-cats">${cats.map(c => `<button data-cat="${esc(c)}" aria-pressed="${c === tillCat}">${esc(c)}</button>`).join('')}</div>
@@ -680,7 +729,7 @@ VIEWS.till = () => {
     <aside class="ticket card grid" aria-label="Current order">
       <div class="row" style="justify-content:space-between"><h2 style="font-size:30px">Order</h2><button class="btn small ghost" id="t-clear">Clear</button></div>
       <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-        <div><label for="t-channel">Type</label><select id="t-channel"><option value="dine-in">Dine-in</option><option value="takeaway">Takeaway</option><option value="delivery">Delivery</option><option value="drive-in">Drive-in</option></select></div>
+        <div><label for="t-channel">Type</label><select id="t-channel">${(S['till.order_types'] || []).map(k => `<option value="${esc(k)}">${esc(TYPE_NAME[k] || k)}</option>`).join('')}</select></div>
         <div><label for="t-table">Table / name</label><input id="t-table" maxlength="40" placeholder="Table 4"></div>
       </div>
       <div id="t-lines"></div>
@@ -688,10 +737,10 @@ VIEWS.till = () => {
       <div class="row hidden" id="t-dep-row" style="justify-content:space-between"><span>Bottle deposit <span class="muted" style="font-size:13px">(paid back when the bottle returns)</span></span><b class="num" id="t-dep">$0.00</b></div>
       <div class="row" style="justify-content:space-between;font-size:20px"><b>Total</b><b class="num" id="t-total">$0.00</b></div>
       <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
-        <button class="btn ghost" id="t-send">Send to kitchen</button>
+        ${on('feature.send_to_kitchen') ? '<button class="btn ghost" id="t-send">Send to kitchen</button>' : ''}
         <button class="btn maize" id="t-pay">Pay now</button>
       </div>
-      ${retMats().length && canDo('deposit_refund') ? `<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Customer brings a bottle back for the deposit</summary>
+      ${retMats().length && canDo('deposit_refund') && on('feature.bottle_deposits') ? `<details><summary style="min-height:44px;display:flex;align-items:center;font-weight:700;cursor:pointer">Customer brings a bottle back for the deposit</summary>
         <form id="t-refund" class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px">
           <div><label for="rf-mat">Bottle</label><select id="rf-mat">${retMats().map(m => `<option value="${m.id}">${esc(m.name)} (${money(m.empty_deposit)})</option>`).join('')}</select></div>
           <div><label for="rf-qty">How many</label><input id="rf-qty" type="number" min="1" step="1" value="1" inputmode="numeric"></div>
@@ -706,9 +755,10 @@ VIEWS.till = () => {
   $('t-note').oninput = e => ticket.note = e.target.value;
   $('till-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; tillCat = b.dataset.cat; document.querySelectorAll('#till-cats button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawTiles(); };
   $('t-clear').onclick = () => { ticket = { lines: [], channel: ticket.channel, table: '', note: '' }; VIEWS.till(); };
-  $('t-send').onclick = () => submitTicket('sent');
+  if ($('t-send')) $('t-send').onclick = () => submitTicket('sent');
+  if (!(S['till.order_types'] || []).includes(ticket.channel)) ticket.channel = (S['till.order_types'] || ['dine-in'])[0];
   $('t-pay').onclick = () => { if (!ticket.lines.length) return toast('Add something first'); openPay({ kind: 'ticket' }, ticketTotal() + ticketDeposit()); };
-  $('t-calc').onclick = openCalc;
+  if ($('t-calc')) $('t-calc').onclick = openCalc;
   if ($('t-refund')) { const fill = () => { const m = mat(+$('rf-mat').value), k = +$('rf-qty').value || 0; $('rf-btn').textContent = `Pay back ${money(k * Number(m.empty_deposit || 0))}`; }; $('rf-mat').onchange = fill; $('rf-qty').oninput = fill; fill();
     $('t-refund').onsubmit = async e => { e.preventDefault(); const k = parseInt($('rf-qty').value, 10); if (!(k > 0)) return toast('How many bottles?'); const m = mat(+$('rf-mat').value);
       try { const r = await sendOrKeep({ type: 'event', payload: { raw_material_id: m.id, kind: 'deposit_refund', qty: k, note: 'Deposit paid back at till', happened_on: today() } }); toast(`${r.kept ? 'Saved on this device. ' : ''}Give the customer ${money(k * Number(m.empty_deposit || 0))}`); $('rf-qty').value = 1; fill(); } catch (err) { toast('Not saved: ' + errMsg(err)); } }; }
@@ -729,7 +779,7 @@ function drawTicket() {
   $('t-lines').innerHTML = ticket.lines.length ? ticket.lines.map((l, i) => {
     const m = cache.menu.find(x => x.id === l.menu_item_id);
     return `<div class="tline"><div><b>${esc(m.name)}</b><div class="muted num" style="font-size:14px">${money(m.price)} each</div>
-      ${ret(m.id) ? `<label for="tb-${i}" class="hidden">Bottles for ${esc(m.name)}</label><select id="tb-${i}" data-take="${i}" style="margin-top:4px;min-height:40px;font-size:14px">${Object.entries(BOTTLES).map(([k, v]) => `<option value="${k}" ${(l.bottles || 'here') === k ? 'selected' : ''}>${v}${k === 'deposit' ? ` (+${money(Number(retMat(m.id).empty_deposit || 0))} each)` : ''}</option>`).join('')}</select>${l.bottles === 'none' ? '<div class="pill bad" style="margin-top:4px;font-size:12px">Bottles will show as missing</div>' : ''}` : ''}</div>
+      ${ret(m.id) ? `<label for="tb-${i}" class="hidden">Bottles for ${esc(m.name)}</label><select id="tb-${i}" data-take="${i}" style="margin-top:4px;min-height:40px;font-size:14px">${Object.entries(BOTTLES).filter(([k]) => k !== 'deposit' || on('feature.bottle_deposits')).map(([k, v]) => `<option value="${k}" ${(l.bottles || 'here') === k ? 'selected' : ''}>${v}${k === 'deposit' ? ` (+${money(Number(retMat(m.id).empty_deposit || 0))} each)` : ''}</option>`).join('')}</select>${l.bottles === 'none' ? '<div class="pill bad" style="margin-top:4px;font-size:12px">Bottles will show as missing</div>' : ''}` : ''}</div>
       <div class="qty"><button data-dec="${i}" aria-label="One less ${esc(m.name)}">−</button><b class="num">${l.qty}</b><button data-inc="${i}" aria-label="One more ${esc(m.name)}">+</button></div></div>`;
   }).join('') : '<p class="muted" style="margin:6px 0">Tap dishes and drinks to add them.</p>';
   const dep = ticketDeposit(); $('t-dep-row').classList.toggle('hidden', !dep); $('t-dep').textContent = money(dep);
@@ -760,11 +810,14 @@ function openPay(target, total) {
   $('pay-what').textContent = target.kind === 'order' ? `Order #${target.order.id}${target.order.table_label ? ' · ' + target.order.table_label : ''}` : 'This order';
   $('pay-total').textContent = money(total);
   $('pay-tender').value = ''; $('pay-change').textContent = '';
-  document.querySelectorAll('#pay-methods button').forEach(b => b.setAttribute('aria-pressed', b.dataset.method === 'cash'));
+  const pm = (S['till.payment_methods'] || ['cash']).filter(k => k !== 'online'); payMethod = pm[0] || 'cash';
+  document.querySelectorAll('#pay-methods button').forEach(b => { b.classList.toggle('hidden', !pm.includes(b.dataset.method)); b.setAttribute('aria-pressed', b.dataset.method === payMethod); });
+  $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); zigLine();
   $('tender-wrap').classList.remove('hidden');
   $('pay-modal').classList.remove('hidden'); $('pay-tender').focus();
 }
-$('pay-methods').onclick = e => { const b = e.target.closest('[data-method]'); if (!b) return; payMethod = b.dataset.method; document.querySelectorAll('#pay-methods button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); };
+const zigLine = () => { const r = Number(S['money.zig_rate']) || 0; $('pay-zig').textContent = payMethod === 'zig' && r > 0 && payFor ? `In ZiG: ZiG ${(payFor.total * r).toFixed(2)} at ${r} ZiG per US$` : ''; };
+$('pay-methods').onclick = e => { const b = e.target.closest('[data-method]'); if (!b) return; payMethod = b.dataset.method; zigLine(); document.querySelectorAll('#pay-methods button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); };
 $('pay-tender').oninput = () => { const t = parseFloat($('pay-tender').value); $('pay-change').textContent = isFinite(t) ? (t >= payFor.total ? `Change: ${money(t - payFor.total)}` : `Short by ${money(payFor.total - t)}`) : ''; };
 $('pay-confirm').onclick = async () => {
   const tendered = parseFloat($('pay-tender').value);
@@ -798,7 +851,7 @@ VIEWS.orders = async () => {
     if (!['paid','void'].includes(o.status) && canDo('take_payment')) acts.push(`<button class="btn small maize" data-pay="${o.id}">Take payment</button>`);
     if (o.status !== 'void' && canDo('void_orders')) acts.push(`<button class="btn small danger" data-void="${o.id}">Void</button>`);
     return `<article class="card" style="padding:12px;display:grid;gap:6px;${o.channel === 'drive-in' ? 'border-color:var(--maize)' : ''}">
-      <div class="row" style="justify-content:space-between"><b>#${o.id} · ${esc(o.table_label || o.channel)}</b><span class="num ${a > 15 && ['sent','ready'].includes(o.status) ? 'pill bad' : 'muted'}" style="font-size:14px">${a} min</span></div>
+      <div class="row" style="justify-content:space-between"><b>#${o.id} · ${esc(o.table_label || o.channel)}</b><span class="num ${a > (Number(S['alerts.order_late_minutes']) || 15) && ['sent','ready'].includes(o.status) ? 'pill bad' : 'muted'}" style="font-size:14px">${a} min</span></div>
       <div style="font-size:15px">${o.lines.map(l => `${l.qty}× ${esc(menuName(l.menu_item_id))}`).join('<br>')}</div>
       ${o.note ? `<div class="pill warn" style="justify-self:start">${esc(o.note)}</div>` : ''}
       <div class="row" style="justify-content:space-between"><span class="muted">${esc(o.channel)}${o.status === 'paid' ? ' · ' + esc(o.payment_method) : ''}</span><b class="num">${money(o.amount_due ?? o.total)}</b></div>${Number(o.deposits) ? `<div class="muted" style="font-size:13px">Includes ${money(o.deposits)} bottle deposit</div>` : ''}
@@ -976,8 +1029,9 @@ VIEWS.kitchen = async () => {
   const items = cache.materials.filter(m => m.kitchen_issue && m.active);
   const opt = items.map(m => `<option value="${m.id}">${esc(m.name)} (${esc(ul(m.count_by))})</option>`).join('');
   const mgr = canDo('issue_to_kitchen');
-  const low = kp.filter(k => k.plates_left != null && k.plates_left <= 1 && (Number(k.issued_today) > 0 || Number(k.left_now) > 0));
-  const platesPill = k => k.plates_left == null ? '<span class="muted">No recipe</span>' : k.plates_left <= 1 && (Number(k.issued_today) > 0 || Number(k.left_now) > 0) ? `<span class="pill bad num">${Math.max(0, k.plates_left)} · prepare more</span>` : k.plates_left <= 3 && k.plates_left > 0 ? `<span class="pill warn num">${k.plates_left}</span>` : `<b class="num">${Math.max(0, k.plates_left)}</b>`;
+  const PM = Number(S['alerts.prepare_more_at']) || 1;
+  const low = kp.filter(k => k.plates_left != null && k.plates_left <= PM && (Number(k.issued_today) > 0 || Number(k.left_now) > 0));
+  const platesPill = k => k.plates_left == null ? '<span class="muted">No recipe</span>' : k.plates_left <= PM && (Number(k.issued_today) > 0 || Number(k.left_now) > 0) ? `<span class="pill bad num">${Math.max(0, k.plates_left)} · prepare more</span>` : k.plates_left <= PM + 2 && k.plates_left > 0 ? `<span class="pill warn num">${k.plates_left}</span>` : `<b class="num">${Math.max(0, k.plates_left)}</b>`;
   setView(title('Kitchen', sub) + `
   ${low.length ? `<div class="card" style="border-color:var(--chilli);margin-bottom:14px"><b>Running low:</b> ${low.map(k => `${esc(k.name)} (${Math.max(0, k.plates_left)} plate${k.plates_left === 1 ? '' : 's'} left)`).join(', ')}. ${mgr ? 'Take more out of the fridge below.' : 'Ask the manager to take more out of the fridge.'}</div>` : ''}
   <div class="card scroll" style="margin-bottom:16px"><table class="stack">
@@ -1045,14 +1099,15 @@ VIEWS.close = async (date) => {
   const exp = m => Number(pays.find(p => p.payment_method === m)?.amount || 0) - (m === 'cash' ? refunded : 0);
   const total = pays.reduce((s, p) => s + Number(p.amount), 0) - refunded;
   const unpaid = os.filter(o => !['paid','void'].includes(o.status));
-  const methods = [['cash','Cash USD'],['ecocash','EcoCash'],['swipe','Swipe'],['zig','ZiG (USD value)'],['online','Paid online']];
+  const TOL = Math.max(0.005, Number(S['money.cash_gap_tolerance']) || 0);
+  const methods = [['cash','Cash USD'],['ecocash','EcoCash'],['swipe','Swipe'],['zig','ZiG (USD value)'],['online','Paid online']].filter(([k]) => (S['till.payment_methods'] || []).includes(k) || (k === 'online' && S['site.online_pay']) || exp(k) || (dc && Number(dc[k])));
   setView(title('End of day', fmtDate(date), `<div class="row"><label for="dc-date" class="hidden">Day</label><input id="dc-date" type="date" value="${date}" style="width:auto"></div>`) + `
   ${unpaid.length ? `<div class="card" style="border-color:var(--maize);margin-bottom:14px"><b>${unpaid.length} order${unpaid.length > 1 ? 's are' : ' is'} not paid yet.</b> <a href="#orders">Settle them</a> before closing.</div>` : ''}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
     <section class="card grid"><h2 style="font-size:26px">Cash-up</h2>
       ${dc ? `<p style="margin:0">Closed. ${dc.signed_off_by ? '<span class="pill good">Signed off</span>' : '<span class="pill warn">Waiting for manager sign-off</span>'}</p>` : '<p class="muted" style="margin:0">Count the drawer and the phone payments, then type what you counted.</p>'}
       <table><thead><tr><th>Paid by</th><th class="r">Till says</th><th class="r">Counted</th><th class="r">Gap</th></tr></thead><tbody>
-      ${methods.map(([k, l]) => { const c = dc ? Number(dc[k] || 0) : null; return `<tr><td>${l}</td><td class="r num">${money(exp(k))}</td><td class="r">${dc ? `<span class="num">${money(c)}</span>` : `<input data-count="${k}" type="number" step="0.01" min="0" inputmode="decimal" aria-label="${l} counted" style="max-width:120px;text-align:right" value="${exp(k) ? '' : '0'}">`}</td><td class="r num" data-gap="${k}">${dc ? (Math.abs(c - exp(k)) < .005 ? '✓' : `<span class="pill ${c < exp(k) ? 'bad' : 'warn'}">${c - exp(k) > 0 ? '+' : ''}${n2(c - exp(k))}</span>`) : ''}</td></tr>`; }).join('')}
+      ${methods.map(([k, l]) => { const c = dc ? Number(dc[k] || 0) : null; return `<tr><td>${l}</td><td class="r num">${money(exp(k))}</td><td class="r">${dc ? `<span class="num">${money(c)}</span>` : `<input data-count="${k}" type="number" step="0.01" min="0" inputmode="decimal" aria-label="${l} counted" style="max-width:120px;text-align:right" value="${exp(k) ? '' : '0'}">`}</td><td class="r num" data-gap="${k}">${dc ? (Math.abs(c - exp(k)) < TOL ? '✓' : `<span class="pill ${c < exp(k) ? 'bad' : 'warn'}">${c - exp(k) > 0 ? '+' : ''}${n2(c - exp(k))}</span>`) : ''}</td></tr>`; }).join('')}
       <tr><td><b>Total</b></td><td class="r num"><b>${money(total)}</b></td><td class="r num"><b id="dc-sum">${dc ? money(methods.reduce((s, [k]) => s + Number(dc[k] || 0), 0)) : ''}</b></td><td></td></tr></tbody></table>
       ${depTaken || refunded ? `<p class="muted" style="margin:0;font-size:14px">Till says includes ${money(depTaken)} bottle deposits taken${refunded ? `, less ${money(refunded)} cash paid back for returned bottles` : ''}. Deposits are held for customers, not sales.</p>` : ''}
       ${dc ? '' : `<div><label for="dc-notes">Notes</label><textarea id="dc-notes" maxlength="500" placeholder="Explain any gap"></textarea></div><button class="btn maize" id="dc-close">Close the day</button>`}
@@ -1064,11 +1119,12 @@ VIEWS.close = async (date) => {
     </tbody></table></section>
   </div>`);
   $('dc-date').onchange = e => VIEWS.close(e.target.value);
-  const recalc = () => { let s = 0; document.querySelectorAll('[data-count]').forEach(i => { const v = parseFloat(i.value) || 0; s += v; const g = v - exp(i.dataset.count); $(`view`).querySelector(`[data-gap="${i.dataset.count}"]`).innerHTML = i.value === '' ? '' : Math.abs(g) < .005 ? '✓' : `<span class="pill ${g < 0 ? 'bad' : 'warn'}">${g > 0 ? '+' : ''}${n2(g)}</span>`; }); if ($('dc-sum')) $('dc-sum').textContent = money(s); };
+  const recalc = () => { let s = 0; document.querySelectorAll('[data-count]').forEach(i => { const v = parseFloat(i.value) || 0; s += v; const g = v - exp(i.dataset.count); $(`view`).querySelector(`[data-gap="${i.dataset.count}"]`).innerHTML = i.value === '' ? '' : Math.abs(g) < TOL ? '✓' : `<span class="pill ${g < 0 ? 'bad' : 'warn'}">${g > 0 ? '+' : ''}${n2(g)}</span>`; }); if ($('dc-sum')) $('dc-sum').textContent = money(s); };
   document.querySelectorAll('[data-count]').forEach(i => i.oninput = recalc);
   if ($('dc-close')) $('dc-close').onclick = async () => {
     const row = { business_date: date, pos_total: total, notes: $('dc-notes').value.trim() || null };
     for (const [k] of methods) { const i = document.querySelector(`[data-count="${k}"]`); if (i.value === '') return toast('Fill in every counted amount (0 if none)'); row[k] = parseFloat(i.value) || 0; }
+    ['cash','ecocash','swipe','zig','online'].forEach(k => { if (!(k in row)) row[k] = 0; });
     try { await api.closeDay(row); toast('Day closed'); VIEWS.close(date); } catch (e) { toast('Not saved: ' + errMsg(e)); }
   };
   if ($('dc-sign')) $('dc-sign').onclick = async () => { try { await api.signOff(date); toast('Signed off'); VIEWS.close(date); } catch (e) { toast(errMsg(e)); } };
@@ -1225,6 +1281,17 @@ VIEWS.menu = () => {
       <td>${m.category === 'drink' ? `<input data-g="empty_deposit" type="number" step="0.01" min="0" value="${m.empty_deposit ?? 0}" aria-label="${esc(m.name)} deposit per bottle" style="min-width:80px">` : ''}</td>
       <td><button class="btn small ghost" data-save-mat="${m.id}">Save</button></td></tr>`).join('')}
     </tbody></table></div></details>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-bottom:14px">
+    <form class="card grid" id="f-newitem"><h2 style="font-size:24px">Add a dish or drink</h2>
+      <div><label for="ni-name">Name</label><input id="ni-name" maxlength="80" placeholder="Sadza & Goat Stew"></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="ni-cat">Group</label><select id="ni-cat">${['Sadza Meals','Traditional Specials','Quick Grills & Sides','Beers & Ciders','Soft Drinks & Water','Spirits'].map(c => `<option>${c}</option>`).join('')}</select></div><div><label for="ni-price">Price ($)</label><input id="ni-price" type="number" step="0.01" min="0" inputmode="decimal"></div></div>
+      <p class="muted" style="margin:0;font-size:14px">It shows on the till and the website straight away. Open it below to add what goes into one plate.</p>
+      <button class="btn">Add</button></form>
+    <form class="card grid" id="f-newmat"><h2 style="font-size:24px">Add a stock item</h2>
+      <div><label for="nm-name">Name</label><input id="nm-name" maxlength="60" placeholder="Goat meat"></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="nm-cat">Kind</label><select id="nm-cat"><option value="meat">Meat</option><option value="starch">Starch</option><option value="veg">Vegetables</option><option value="drink">Drink</option><option value="other">Other</option></select></div><div><label for="nm-unit">Counted in</label><select id="nm-unit">${units.map(u => `<option value="${u}">${esc(ul(u))}</option>`).join('')}</select></div></div>
+      <button class="btn">Add</button></form>
+  </div>
   <div class="grid">${cache.menu.map(m => {
     const lines = cache.recipes.filter(r => r.menu_item_id === m.id);
     return `<details class="card" data-mid="${esc(m.id)}"><summary style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;min-height:44px;cursor:pointer"><b>${esc(m.name)}</b><span class="row" style="gap:8px"><span class="num">${money(m.price)}</span><span class="pill ${m.status === 'Sold Out' ? 'bad' : m.status === 'Available' ? '' : 'warn'}">${esc(m.status)}</span>${m.active ? '' : '<span class="pill bad">Hidden</span>'}</span></summary>
@@ -1234,10 +1301,24 @@ VIEWS.menu = () => {
         <div><label for="a-${esc(m.id)}">On the menu</label><select id="a-${esc(m.id)}" data-f="active"><option value="true" ${m.active ? 'selected' : ''}>Yes</option><option value="false" ${m.active ? '' : 'selected'}>Hidden</option></select></div>
         <button class="btn small" data-save-item="${esc(m.id)}">Save</button>
       </div>
-      ${lines.length ? `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Uses per plate</th><th class="r">Amount</th><th class="r">Plates per unit</th><th></th></tr></thead><tbody>${lines.map(l => { const rm = mat(l.raw_material_id); return `<tr><td>${esc(rm?.name)} ${l.is_estimate ? '<span class="pill warn">Estimate</span>' : ''}</td><td class="r"><input data-rq="${l.raw_material_id}" type="number" step="0.001" min="0.001" value="${l.qty_per_plate}" aria-label="${esc(rm?.name)} per plate, in ${esc(ul(rm?.count_by))}" style="max-width:110px;text-align:right"> ${esc(ul(rm?.count_by))}</td><td class="r num">${n2(1 / l.qty_per_plate)}</td><td><button class="btn small ghost" data-save-rec="${l.raw_material_id}">Save</button></td></tr>`; }).join('')}</tbody></table></div>` : ''}
+      ${lines.length ? `<div class="scroll" style="margin-top:12px"><table><thead><tr><th>Uses per plate</th><th class="r">Amount</th><th class="r">Plates per unit</th><th></th></tr></thead><tbody>${lines.map(l => { const rm = mat(l.raw_material_id); return `<tr><td>${esc(rm?.name)} ${l.is_estimate ? '<span class="pill warn">Estimate</span>' : ''}</td><td class="r"><input data-rq="${l.raw_material_id}" type="number" step="0.001" min="0.001" value="${l.qty_per_plate}" aria-label="${esc(rm?.name)} per plate, in ${esc(ul(rm?.count_by))}" style="max-width:110px;text-align:right"> ${esc(ul(rm?.count_by))}</td><td class="r num">${n2(1 / l.qty_per_plate)}</td><td><button class="btn small ghost" data-save-rec="${l.raw_material_id}">Save</button> <button class="btn small danger" data-del-rec="${l.raw_material_id}" aria-label="Remove ${esc(rm?.name)} from this dish">✕</button></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="muted" style="margin:12px 0 0">No ingredients yet, so sales of this item do not take anything out of stock.</p>'}
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap;align-items:end"><div><label for="ar-${esc(m.id)}">Add an ingredient</label><select id="ar-${esc(m.id)}" data-ar style="min-width:170px">${cache.materials.filter(x => x.active !== false && !lines.some(l => l.raw_material_id === x.id)).map(x => `<option value="${x.id}">${esc(x.name)} (${esc(ul(x.count_by))})</option>`).join('')}</select></div><div><label for="aq-${esc(m.id)}">Per plate</label><input id="aq-${esc(m.id)}" data-aq type="number" step="0.001" min="0.001" style="max-width:100px"></div><button class="btn small ghost" data-add-rec="${esc(m.id)}">Add</button></div>
     </details>`; }).join('')}</div>`);
+  const openItem = id => { const d = document.querySelector(`[data-mid="${CSS.escape(id)}"]`); if (d) { d.open = true; d.scrollIntoView({ block: 'nearest' }); } };
+  const slug = t => t.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50);
+  $('f-newitem').onsubmit = async e => { e.preventDefault(); const name = $('ni-name').value.trim(), price = parseFloat($('ni-price').value); if (name.length < 2) return toast('Fill in the name'); if (!(price >= 0)) return toast('Fill in the price');
+    let id = slug(name) || 'item'; if (id.length < 2) id += '-1'; if (cache.menu.some(m => m.id === id)) id = (id + '-' + (cache.menu.length + 1)).slice(0, 60);
+    const row = { id, sku: 'SOGO-' + String(cache.menu.length + 1).padStart(4, '0'), name, category: $('ni-cat').value, price, status: 'Available', active: true, sort_order: (cache.menu.length + 1) * 10 };
+    try { const r = await api.addMenuItem(row); addOnce(cache.menu, r || row); toast('Added. Now add what goes into one plate.'); VIEWS.menu(); openItem(id); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  $('f-newmat').onsubmit = async e => { e.preventDefault(); const name = $('nm-name').value.trim(); if (name.length < 2) return toast('Fill in the name'); if (cache.materials.some(m => m.name.toLowerCase() === name.toLowerCase())) return toast('That stock item already exists');
+    const cat = $('nm-cat').value, row = { name, category: cat, count_by: $('nm-unit').value, unit: $('nm-unit').value, kitchen_issue: cat === 'meat' };
+    try { const r = await api.addMaterial(row); addOnce(cache.materials, r || row); toast('Stock item added. Set its details in Stock items above.'); VIEWS.menu(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
   $('view').onclick = async e => {
-    const si = e.target.closest('[data-save-item]'), sr = e.target.closest('[data-save-rec]'), sm = e.target.closest('[data-save-mat]');
+    const si = e.target.closest('[data-save-item]'), sr = e.target.closest('[data-save-rec]'), sm = e.target.closest('[data-save-mat]'), dr = e.target.closest('[data-del-rec]'), ar = e.target.closest('[data-add-rec]');
+    if (dr) { const box = dr.closest('[data-mid]'); const rid = +dr.dataset.delRec; if (!dr.dataset.sure) { dr.dataset.sure = 1; dr.textContent = 'Remove?'; return; }
+      try { await api.removeRecipeLine(box.dataset.mid, rid); cache.recipes = cache.recipes.filter(x => !(x.menu_item_id === box.dataset.mid && x.raw_material_id === rid)); toast('Removed'); VIEWS.menu(); openItem(box.dataset.mid); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
+    if (ar) { const mid = ar.dataset.addRec, box = ar.closest('[data-mid]'); const rid = +box.querySelector('[data-ar]').value, qv = parseFloat(box.querySelector('[data-aq]').value); if (!rid) return toast('Add stock items first'); if (!(qv > 0)) return toast('Fill in how much goes into one plate');
+      try { const r = await api.addRecipeLine({ menu_item_id: mid, raw_material_id: rid, qty_per_plate: qv, is_estimate: false }); addOnce(cache.recipes, r || { menu_item_id: mid, raw_material_id: rid, qty_per_plate: qv, is_estimate: false }); toast('Ingredient added'); VIEWS.menu(); openItem(mid); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
     if (sm) { const row = sm.closest('[data-rmid]'); const id = +row.dataset.rmid; const g = k => row.querySelector(`[data-g=${k}]`).value;
       const patch = { count_by: g('count_by'), pack_name: g('pack_name').trim() || null, per_pack: g('per_pack') === '' ? null : parseFloat(g('per_pack')), kitchen_issue: g('kitchen_issue') === 'true', low_stock_level: g('low_stock_level') === '' ? null : parseFloat(g('low_stock_level')) };
       if (row.querySelector('[data-g=container]')) { patch.container = g('container'); patch.empty_deposit = patch.container === 'returnable' ? (parseFloat(g('empty_deposit')) || 0) : 0; }
@@ -1250,6 +1331,119 @@ VIEWS.menu = () => {
       try { await api.updateRecipe(box.dataset.mid, rid, qv); const r = cache.recipes.find(x => x.menu_item_id === box.dataset.mid && x.raw_material_id === rid); r.qty_per_plate = qv; r.is_estimate = false; toast('Recipe saved'); VIEWS.menu(); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
   };
 };
+
+/* ---------- Admin settings ---------- */
+let adminSec = 'switches';
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const SWITCHES = [
+  ['Till and back office', [['feature.send_to_kitchen','Send to kitchen button','For food cooked to order. Off: everything is paid and dished at the counter.'],['feature.kitchen_screen','Kitchen screen','Meat taken out of the fridge, plates left, leftovers.'],['feature.bottle_deposits','Bottle deposits','Deposit option at the till and paying deposits back.'],['feature.stock_take','Stock take page','Daily count against what the system expects.'],['feature.bar_empties','Bar & empties page','Empty bottle counts and returns to Delta.'],['feature.expenses','Expenses page','Day-to-day spending.'],['feature.calculator','Calculator on the till',''],['feature.offline','Keep working offline','Save on the device when the internet drops and send later.']]],
+  ['Customer website', [['site.show_prices','Show prices on the website',''],['site.order_whatsapp','Order by WhatsApp','The order basket that sends the order to your WhatsApp.'],['site.drive_in','Drive-in','Customers can ask for food to be brought to their car.'],['site.delivery','Delivery',''],['site.online_pay','Pay online (EcoCash / Visa)','Needs a payment company connected first. Shows as coming soon until then.'],['site.show_reviews','Customer reviews section','']]]
+];
+const WORDING_KEYS = () => [...new Set([...TABS.map(t => t.label), 'Till', 'Orders', 'Kitchen', 'Fridge & stock', 'Stock take', 'Bar & empties', 'End of day', 'Reports', 'Expenses', 'Menu & recipes', 'Staff', 'Admin'])];
+VIEWS.admin = async () => {
+  if (!canDo('admin_settings')) { setView(title('Admin') + '<p>Only the owner, or someone the owner allows, can change admin settings.</p>'); return; }
+  const nav = `<nav style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:thin" aria-label="Admin sections">${ADMIN_SECS.map(([k, l]) => `<button class="btn small ${adminSec === k ? '' : 'ghost'}" data-sec="${k}" aria-pressed="${adminSec === k}" style="flex:none;white-space:nowrap">${l}</button>`).join('')}</nav>`;
+  const head = title('Admin', 'Change how SOGO works, without a developer. Changes reach every till straight away.');
+  const save = async (obj, msg) => { try { await api.saveSettings(obj); Object.assign(S, obj); applyLook(); toast(msg || 'Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  const box = (inner) => setView(head + nav + inner);
+  const sec = adminSec;
+  if (sec === 'switches') {
+    box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px">${SWITCHES.map(([g, items]) => `<section class="card"><h2 style="font-size:24px;margin-bottom:6px">${g}</h2>${items.map(([k, l, h]) => `<label style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-weight:500;margin:0"><input type="checkbox" data-sw="${k}" ${S[k] ? 'checked' : ''} style="width:22px;min-height:22px;margin-top:2px;flex:none"><span><b>${esc(l)}</b>${h ? `<div class="muted" style="font-size:14px;font-weight:400">${esc(h)}</div>` : ''}</span></label>`).join('')}</section>`).join('')}</div>
+      <p class="muted" style="font-size:14px">Switching something off hides it for everyone. Nothing recorded is deleted; switch it back on to see it again.</p>`);
+    $('view').onchange = e => { const c = e.target.closest('[data-sw]'); if (c) save({ [c.dataset.sw]: c.checked }, `${c.checked ? 'Switched on' : 'Switched off'}`).then(() => route()); };
+  }
+  if (sec === 'business') {
+    const F = [['business.name','Business name'],['business.short_name','Short name (logo)'],['business.tagline','One line about you'],['business.phone','Phone number'],['business.whatsapp','WhatsApp number (for orders)'],['business.email','Email'],['business.address','Street address'],['business.area','Area and city'],['business.maps_link','Google Maps link'],['business.facebook','Facebook page link'],['business.instagram','Instagram link'],['site.hero_title','Website headline'],['site.hero_text','Line under the headline'],['site.notice','Notice bar on the website (leave empty for none)']];
+    box(`<form class="card grid" id="f-biz" style="max-width:760px"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">${F.map(([k, l]) => `<div${k.startsWith('site.') ? ' style="grid-column:1/-1"' : ''}><label for="b-${k}">${l}</label><input id="b-${k}" data-biz="${k}" maxlength="${k.includes('link') || k.includes('facebook') || k.includes('instagram') ? 300 : 160}" value="${esc(S[k] || '')}"${k.includes('phone') || k.includes('whatsapp') ? ' inputmode="tel" placeholder="0771 234 567"' : ''}></div>`).join('')}</div>
+      <p class="muted" style="margin:0;font-size:14px">These show on the customer website straight away: phone, WhatsApp, address, map link, headline and notice.</p><button class="btn">Save</button></form>`);
+    $('f-biz').onsubmit = e => { e.preventDefault(); const o = {}; let bad = '';
+      document.querySelectorAll('[data-biz]').forEach(i => { const v = i.value.trim(); o[i.dataset.biz] = v; if (/link|facebook|instagram/.test(i.dataset.biz) && v && !/^https:\/\//.test(v)) bad = 'Links must start with https://'; if (/phone|whatsapp/.test(i.dataset.biz) && v && !/^\+?[0-9 ]{9,16}$/.test(v)) bad = 'Check the phone and WhatsApp numbers'; });
+      if (!o['business.name']) bad = 'Fill in the business name'; if (bad) return toast(bad); save(o, 'Saved. The website shows it now.'); };
+  }
+  if (sec === 'hours') {
+    const D = [['mon','Monday'],['tue','Tuesday'],['wed','Wednesday'],['thu','Thursday'],['fri','Friday'],['sat','Saturday'],['sun','Sunday']]; const h = S['business.hours'] || {};
+    box(`<form class="card grid" id="f-hours" style="max-width:560px"><table><thead><tr><th>Day</th><th>Opens</th><th>Closes</th><th>Closed</th></tr></thead><tbody>${D.map(([k, l]) => { const v = h[k]; return `<tr><td>${l}</td><td><input type="time" data-ho="${k}" value="${v ? v[0] : '10:00'}" aria-label="${l} opens"></td><td><input type="time" data-hc="${k}" value="${v ? v[1] : '21:00'}" aria-label="${l} closes"></td><td><input type="checkbox" data-hx="${k}" ${v ? '' : 'checked'} aria-label="Closed on ${l}" style="width:22px;min-height:22px"></td></tr>`; }).join('')}</tbody></table>
+      <p class="muted" style="margin:0;font-size:14px">The website shows "Open now" or "Closed" from these times.</p><button class="btn">Save</button></form>`);
+    $('f-hours').onsubmit = e => { e.preventDefault(); const o = {}; for (const [k] of D) { if (document.querySelector(`[data-hx=${k}]`).checked) { o[k] = null; continue; } const a = document.querySelector(`[data-ho=${k}]`).value, b = document.querySelector(`[data-hc=${k}]`).value; if (!a || !b) return toast('Fill in the times, or tick Closed'); o[k] = [a, b]; } save({ 'business.hours': o }, 'Opening hours saved'); };
+  }
+  if (sec === 'till') {
+    box(`<form class="card grid" id="f-till" style="max-width:640px">
+      <div><b>Ways customers can pay</b><div class="row" style="gap:16px;flex-wrap:wrap;margin-top:6px">${['cash','ecocash','swipe','zig'].map(k => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0"><input type="checkbox" data-pm="${k}" ${(S['till.payment_methods'] || []).includes(k) ? 'checked' : ''} style="width:22px;min-height:22px">${PAY_NAME[k]}</label>`).join('')}</div></div>
+      <div><b>Kinds of order</b><div class="row" style="gap:16px;flex-wrap:wrap;margin-top:6px">${Object.entries(TYPE_NAME).map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0"><input type="checkbox" data-ot="${k}" ${(S['till.order_types'] || []).includes(k) ? 'checked' : ''} style="width:22px;min-height:22px">${l}</label>`).join('')}</div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px"><div><label for="t-zig">ZiG per 1 US$ (today's rate)</label><input id="t-zig" type="number" step="0.0001" min="0" value="${Number(S['money.zig_rate']) || ''}" placeholder="e.g. 26.8"></div><div><label for="t-tol">Cash-up gap allowed ($)</label><input id="t-tol" type="number" step="0.01" min="0" value="${Number(S['money.cash_gap_tolerance']) || 0}"></div></div>
+      <p class="muted" style="margin:0;font-size:14px">With a ZiG rate set, the till shows how much ZiG to take. A cash-up gap smaller than the allowed amount shows as a tick.</p><button class="btn">Save</button></form>`);
+    $('f-till').onsubmit = e => { e.preventDefault(); const pm = [...document.querySelectorAll('[data-pm]:checked')].map(i => i.dataset.pm), ot = [...document.querySelectorAll('[data-ot]:checked')].map(i => i.dataset.ot);
+      if (!pm.length) return toast('Keep at least one way to pay'); if (!ot.length) return toast('Keep at least one kind of order');
+      save({ 'till.payment_methods': pm, 'till.order_types': ot, 'money.zig_rate': Math.max(0, parseFloat($('t-zig').value) || 0), 'money.cash_gap_tolerance': Math.max(0, parseFloat($('t-tol').value) || 0) }); };
+  }
+  if (sec === 'alerts') {
+    box(`<form class="card grid" id="f-alerts" style="max-width:560px">
+      <div><label for="al-pm">Warn the kitchen to prepare more when plates left are at or below</label><input id="al-pm" type="number" min="0" step="1" value="${Number(S['alerts.prepare_more_at'])}"></div>
+      <div><label for="al-late">Mark an order late after this many minutes</label><input id="al-late" type="number" min="1" step="1" value="${Number(S['alerts.order_late_minutes'])}"></div>
+      <p class="muted" style="margin:0;font-size:14px">Low-stock levels are set per item under Menu & recipes, Stock items.</p><button class="btn">Save</button></form>`);
+    $('f-alerts').onsubmit = e => { e.preventDefault(); const a = parseInt($('al-pm').value, 10), b = parseInt($('al-late').value, 10); if (!(a >= 0) || !(b >= 1)) return toast('Check the numbers'); save({ 'alerts.prepare_more_at': a, 'alerts.order_late_minutes': b }); };
+  }
+  if (sec === 'look') {
+    const W = S['look.wording'] || {};
+    box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
+      <section class="card grid"><h2 style="font-size:24px">Colour</h2><div class="grid" style="gap:8px">${Object.entries(ACCENTS).map(([k, a]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0;min-height:44px"><input type="radio" name="accent" value="${k}" ${S['look.accent'] === k ? 'checked' : ''} style="width:22px;min-height:22px"><span style="width:28px;height:28px;border-radius:8px;background:${a[1]}"></span>${a[0]}</label>`).join('')}</div></section>
+      <form class="card grid" id="f-words"><h2 style="font-size:24px">Wording</h2><p class="muted" style="margin:0;font-size:14px">Rename the menu and page names to the words your staff use. Leave empty to keep the original.</p>
+        <table><thead><tr><th>Original</th><th>Your wording</th></tr></thead><tbody>${WORDING_KEYS().map(k => `<tr><td>${esc(k)}</td><td><input data-wd="${esc(k)}" maxlength="30" value="${esc(W[k] || '')}" aria-label="New name for ${esc(k)}"></td></tr>`).join('')}</tbody></table><button class="btn">Save wording</button></form></div>`);
+    $('view').onchange = e => { const r = e.target.closest('[name=accent]'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); };
+    $('f-words').onsubmit = e => { e.preventDefault(); const o = {}; document.querySelectorAll('[data-wd]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.wd] = v; }); save({ 'look.wording': o }, 'Wording saved').then(() => route()); };
+  }
+  if (sec === 'lists') {
+    let ecats = []; try { ecats = await api.expenseCats(); } catch (e) {}
+    const sups = await api.suppliers().catch(() => cache.suppliers);
+    box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:start">
+      <section class="card scroll"><h2 style="font-size:24px;margin-bottom:6px">Suppliers</h2><table class="stack"><thead><tr><th>Name</th><th>Phone</th><th>Same owner</th><th>In use</th><th></th></tr></thead><tbody>${sups.map(x => `<tr data-sid="${x.id}"><td><input data-sf="name" value="${esc(x.name)}" maxlength="80" aria-label="Supplier name"></td><td><input data-sf="phone" value="${esc(x.phone || '')}" maxlength="20" inputmode="tel" aria-label="Phone"></td><td><input type="checkbox" data-sf="is_related_party" ${x.is_related_party ? 'checked' : ''} aria-label="Same owner" style="width:22px;min-height:22px"></td><td><input type="checkbox" data-sf="active" ${x.active !== false ? 'checked' : ''} aria-label="In use" style="width:22px;min-height:22px"></td><td><button class="btn small ghost" data-save-sup="${x.id}">Save</button></td></tr>`).join('')}</tbody></table>
+        <form id="f-addsup" class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><label for="as-name" class="hidden">New supplier</label><input id="as-name" maxlength="80" placeholder="New supplier, e.g. Delta Beverages" style="flex:1;min-width:180px"><button class="btn small">Add</button></form>
+        <p class="muted" style="font-size:13px;margin:8px 0 0">Untick "In use" to hide a supplier from new deliveries. Old records keep it.</p></section>
+      <section class="card"><h2 style="font-size:24px;margin-bottom:6px">Expense types</h2><table><tbody>${ecats.map(c => `<tr data-cid="${c.id}"><td><input data-cf="name" value="${esc(c.name)}" maxlength="60" aria-label="Expense type"></td><td><button class="btn small ghost" data-save-cat="${c.id}">Save</button></td></tr>`).join('')}</tbody></table>
+        <form id="f-addcat" class="row" style="gap:8px;margin-top:10px"><label for="ac-name" class="hidden">New expense type</label><input id="ac-name" maxlength="60" placeholder="New type, e.g. Security" style="flex:1"><button class="btn small">Add</button></form></section>
+      <section class="card grid"><h2 style="font-size:24px">Also set here</h2><a class="btn ghost" href="#menu">Dishes, drinks, prices, recipes and stock items</a><a class="btn ghost" href="#staff">Staff, logins and permissions</a><a class="btn ghost" href="#reports">Who gets reports</a></section></div>`);
+    $('view').onclick = async e => {
+      const bs = e.target.closest('[data-save-sup]'), bc = e.target.closest('[data-save-cat]'), sc = e.target.closest('[data-sec]');
+      if (sc) return adminNav(e);
+      if (bs) { const r = bs.closest('[data-sid]'), g = k => r.querySelector(`[data-sf=${k}]`); const patch = { name: g('name').value.trim(), phone: g('phone').value.trim() || null, is_related_party: g('is_related_party').checked, active: g('active').checked }; if (!patch.name) return toast('Fill in the name');
+        try { await api.updateSupplier(+r.dataset.sid, patch); Object.assign(cache.suppliers.find(x => x.id === +r.dataset.sid) || {}, patch); toast('Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
+      if (bc) { const r = bc.closest('[data-cid]'); const name = r.querySelector('[data-cf=name]').value.trim(); if (!name) return toast('Fill in the name'); try { await api.updateExpenseCat(+r.dataset.cid, { name }); toast('Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
+      adminNav(e);
+    };
+    $('f-addsup').onsubmit = async e => { e.preventDefault(); const name = $('as-name').value.trim(); if (!name) return toast('Fill in the name'); try { const r = await api.addSupplier({ name, kind: 'other', is_related_party: false }); if (r) addOnce(cache.suppliers, r); toast('Supplier added'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+    $('f-addcat').onsubmit = async e => { e.preventDefault(); const name = $('ac-name').value.trim(); if (!name) return toast('Fill in the name'); try { await api.addExpenseCat({ name }); toast('Expense type added'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+    return;
+  }
+  if (sec === 'lock') {
+    const lk = S['lock.locked_until'];
+    box(`<section class="card grid" style="max-width:600px"><p style="margin:0">${lk ? `The books are <b>locked up to ${fmtDate(lk)}</b>. Nobody can add, change or remove sales, stock, deliveries, expenses or cash-ups on or before that day.` : 'Nothing is locked. Every day can still be changed.'}</p>
+      <div><label for="lk-date">Lock everything up to and including</label><input id="lk-date" type="date" max="${today()}" value="${lk || addDays(monthStart(today()), -1)}"></div>
+      <div class="row" style="gap:8px"><button class="btn" id="lk-set">Lock</button>${lk ? '<button class="btn ghost" id="lk-clear">Unlock everything</button>' : ''}</div>
+      <p class="muted" style="margin:0;font-size:14px">Lock a month once the accountant has checked it. If something must be fixed, unlock, fix it, and lock again: the audit log keeps a record of each step.</p></section>`);
+    $('lk-set').onclick = () => { const d = $('lk-date').value; if (!d || d > today()) return toast('Pick a day up to today'); save({ 'lock.locked_until': d }, `Locked up to ${fmtDate(d)}`).then(() => VIEWS.admin()); };
+    if ($('lk-clear')) $('lk-clear').onclick = e => { if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'Tap again to unlock'; return; } save({ 'lock.locked_until': null }, 'Unlocked').then(() => VIEWS.admin()); };
+  }
+  if (sec === 'audit') {
+    let rows = [], people = []; try { [rows, people] = await Promise.all([api.auditLog(), api.listStaff().catch(() => [])]); } catch (e) { box(`<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+    const who = id => people.find(p => p.user_id === id)?.full_name || (id ? 'Staff member' : 'System');
+    const TBL = { orders: 'Order', order_lines: 'Order line', stock_events: 'Stock record', receipts: 'Delivery', expenses: 'Expense', day_closes: 'Cash-up', menu_items: 'Menu item', raw_materials: 'Stock item', recipe_lines: 'Recipe', suppliers: 'Supplier', app_settings: 'Admin setting', staff_profiles: 'Staff', role_permissions: 'Role permission', staff_permissions: 'Person permission', stock_takes: 'Stock take', report_recipients: 'Report recipient', expense_categories: 'Expense type', budgets: 'Budget', sales_entries: 'POS sales' };
+    const changes = r => { if (!r.old_row || !r.new_row) return ''; return Object.keys(r.new_row).filter(k => !['updated_at','updated_by'].includes(k) && JSON.stringify(r.old_row[k]) !== JSON.stringify(r.new_row[k])).map(k => `${k}: ${JSON.stringify(r.old_row[k])} → ${JSON.stringify(r.new_row[k])}`).join('; ').slice(0, 300); };
+    box(`<section class="card scroll"><p class="muted" style="margin:0 0 8px">The last ${rows.length} changes, newest first. Nobody can edit or delete this list.</p><table class="stack"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Change</th></tr></thead><tbody>${rows.map(r => `<tr><td style="white-space:nowrap">${new Date(r.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td><td>${esc(who(r.user_id))}</td><td>${esc(TBL[r.table_name] || r.table_name)} ${esc(r.row_id || '')} <span class="pill ${r.action === 'DELETE' ? 'bad' : r.action === 'INSERT' ? 'good' : ''}">${r.action === 'INSERT' ? 'added' : r.action === 'DELETE' ? 'removed' : 'changed'}</span></td><td class="muted" style="font-size:13px;word-break:break-word">${esc(changes(r))}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No changes yet.</td></tr>'}</tbody></table></section>`);
+  }
+  if (sec === 'backup') {
+    box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
+      <section class="card grid"><h2 style="font-size:24px">Download everything</h2><p style="margin:0">One file with every setting, menu item, recipe, order, delivery, stock record, cash-up and expense. Keep it somewhere safe, such as Google Drive.</p><button class="btn" id="bk-all">Download backup</button></section>
+      <section class="card grid"><h2 style="font-size:24px">Settings only</h2><p style="margin:0">Save the admin settings to a file, or bring them back from one. Useful before big changes, or to set up a second branch the same way.</p>
+        <button class="btn ghost" id="bk-set">Download settings</button><div><label for="bk-file">Restore settings from a file</label><input id="bk-file" type="file" accept="application/json,.json"></div></section></div>`);
+    const give = async (name, data) => { const text = JSON.stringify(data, null, 1); if (dlCap) { try { await dlCap.save({ filename: name, data: text }); } catch (e) { toast('Download cancelled'); } return; } const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+    $('bk-all').onclick = async () => { toast('Preparing the backup…'); try { give(`SOGO backup ${today()}.json`, await api.backup()); } catch (err) { toast('Could not make the backup: ' + errMsg(err)); } };
+    $('bk-set').onclick = () => give(`SOGO settings ${today()}.json`, Object.fromEntries(Object.keys(SETTING_DEFAULTS).map(k => [k, S[k]])));
+    $('bk-file').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 200000) return toast('That file is too big to be a settings file');
+      try { const j = JSON.parse(await f.text()); const o = {}; Object.keys(SETTING_DEFAULTS).forEach(k => { if (k in j && k !== 'lock.locked_until') o[k] = j[k]; }); if (!Object.keys(o).length) return toast('No SOGO settings found in that file'); await save(o, `Restored ${Object.keys(o).length} settings`); route(); } catch (err) { toast('Not a SOGO settings file'); } };
+  }
+  if (!['lists'].includes(sec)) $('view').onclick = adminNav;
+};
+function adminNav(e) { const b = e.target.closest('[data-sec]'); if (b) { adminSec = b.dataset.sec; $('view').onchange = null; VIEWS.admin(); } }
 
 /* ---------- Staff ---------- */
 VIEWS.staff = async () => {
