@@ -11,6 +11,7 @@
 <style>
 :root{--bg:#F7F7F3;--card:#fff;--ink:#17191E;--muted:#5d6270;--line:#E2E5DE;--cobalt:#2448B8;--cobalt-d:#1A3592;--deep:#10266A;--maize:#F4B93A;--chilli:#C7361F;--sand:#ECEEE8;--ok:#1F7A45;color-scheme:light}
 *{box-sizing:border-box;min-width:0}
+html:has(body.modern){background:#F3F5FB}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:'Big Shoulders Display',Impact,'Arial Narrow',sans-serif;font-weight:800;line-height:1;margin:0}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -43,15 +44,33 @@ th{font-size:13px;color:var(--muted);font-weight:700}
 td.r,th.r{text-align:right}
 .scroll{overflow-x:auto}
 .hidden{display:none!important}
+body.modern{min-height:100svh;--bg:#F3F5FB;--line:#E3E7F1;background:radial-gradient(1100px 560px at 105% -10%,color-mix(in srgb,var(--cobalt) 16%,transparent),transparent 62%),radial-gradient(900px 520px at -15% 110%,color-mix(in srgb,var(--maize) 18%,transparent),transparent 60%),var(--bg);background-attachment:fixed}
+body.modern .btn:not(.ghost):not(.maize):not(.danger){background:linear-gradient(135deg,var(--cobalt),var(--deep));box-shadow:0 8px 18px -10px var(--cobalt)}
+body.modern .btn:not(.ghost):not(.maize):not(.danger):hover{filter:brightness(1.1)}
+body.modern .btn.maize{background:linear-gradient(135deg,#FAD26A,#F0902A);color:#2B1700;box-shadow:0 8px 18px -10px #F0902A}
+body.modern .btn.ghost{background:rgba(255,255,255,.85);border-color:rgba(16,38,106,.12)}
+body.modern .card{border-color:rgba(16,38,106,.07);border-radius:20px;box-shadow:0 1px 2px rgba(16,38,106,.05),0 14px 34px -18px rgba(16,38,106,.3)}
+body.modern .view-title h1{background:linear-gradient(100deg,var(--deep),var(--cobalt) 55%,color-mix(in srgb,var(--cobalt) 55%,#9B6BFF));-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
+body.modern input,body.modern select,body.modern textarea{border-color:rgba(16,38,106,.14);border-radius:12px}
+body.modern input:focus,body.modern select:focus,body.modern textarea:focus{outline:none;border-color:var(--cobalt);box-shadow:0 0 0 4px color-mix(in srgb,var(--cobalt) 18%,transparent)}
+body.modern .tile{border-color:transparent;box-shadow:0 1px 2px rgba(16,38,106,.06),0 10px 24px -16px rgba(16,38,106,.35);transition:transform .15s,box-shadow .15s}
+body.modern .tile:hover{transform:translateY(-2px);box-shadow:0 16px 30px -16px rgba(16,38,106,.45)}
+body.modern th{color:#6b7286}
+body.editing [data-wo]{outline:2px dashed var(--maize);outline-offset:2px;cursor:text;border-radius:4px}
+body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,transparent)}
+#word-bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:55;background:var(--ink);color:#fff;border-radius:30px;padding:8px 8px 8px 18px;display:flex;gap:10px;align-items:center;font-weight:600;max-width:94vw;box-shadow:0 12px 30px -10px rgba(0,0,0,.5)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:640px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding:8px 0;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8.5em;text-align:start!important}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;color:var(--muted);font-size:13px;font-weight:600}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
+<script>try{if((localStorage.getItem('sogo_style')||'modern')==='modern')document.body.classList.add('modern')}catch(e){document.body.classList.add('modern')}</script>
 
 <style>
 #signin{min-height:100svh;display:grid;place-items:center;padding:24px;background:var(--deep)}
+body.modern #signin{background:radial-gradient(800px 500px at 90% 0%,color-mix(in srgb,#9B6BFF 45%,transparent),transparent 60%),radial-gradient(700px 500px at 0% 100%,color-mix(in srgb,var(--maize) 40%,transparent),transparent 60%),linear-gradient(135deg,var(--deep),var(--cobalt))}
+body.modern #signin .box{box-shadow:0 30px 60px -20px rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.6)}
 #signin .box{background:var(--bg);border-radius:22px;padding:28px;width:100%;max-width:420px;box-shadow:0 0 0 10px var(--cobalt)}
 .brand{display:flex;align-items:center;gap:10px}
 .brand .disc{width:46px;height:46px;border-radius:50%;border:4px solid var(--cobalt);display:grid;place-items:center;font-family:'Big Shoulders Display',Impact,sans-serif;font-weight:900;color:var(--cobalt);background:#fff;flex:none}
@@ -90,6 +109,8 @@ td.r,th.r{text-align:right}
 
 <style>
 #app header{position:sticky;top:0;z-index:20;background:var(--deep);color:#fff}
+body.modern #app header{background:linear-gradient(115deg,var(--deep) 0%,var(--cobalt) 72%,color-mix(in srgb,var(--cobalt) 70%,#9B6BFF) 100%);box-shadow:0 10px 30px -18px rgba(0,0,0,.6)}
+body.modern nav.tabs a[aria-current=page]{box-shadow:0 6px 16px -8px rgba(0,0,0,.45)}
 #app header .top{max-width:1320px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 #app header .brand .disc{width:38px;height:38px;border-width:3px;font-size:14px}
 #app header .brand b{color:#fff;font-size:26px}
@@ -165,6 +186,16 @@ main{max-width:1320px;margin:0 auto;padding:18px 16px 90px}
     <div id="sync-body"></div>
   </div>
 </div>
+<div id="word-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="word-title">
+  <div class="box grid">
+    <div class="row" style="justify-content:space-between"><h2 id="word-title" style="font-size:28px">Change this wording</h2><button class="btn small ghost" data-close="word-modal" aria-label="Close">✕</button></div>
+    <div class="muted" style="font-size:14px">Original: <b id="word-orig"></b></div>
+    <div><label for="word-new">Your wording</label><input id="word-new" maxlength="140"></div>
+    <p class="muted" style="margin:0;font-size:14px">It changes everywhere this wording appears, for everyone.</p>
+    <div class="row" style="gap:8px"><button class="btn" id="word-save">Save</button><button class="btn ghost" id="word-reset">Back to original</button><button class="btn danger hidden" id="word-hide">Hide this line</button></div>
+  </div>
+</div>
+<div id="word-bar" class="hidden"><span>Editing wording: tap any heading, label or line</span><button class="btn small maize" id="word-done">Done</button></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
@@ -211,14 +242,33 @@ const SETTING_DEFAULTS = {
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
   'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15,
-  'look.accent': 'cobalt', 'look.wording': {}, 'lock.locked_until': null
+  'look.accent': 'cobalt', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
 };
 const PUBLIC_SETTING = k => k.startsWith('business.') || k.startsWith('site.');
 let S = { ...SETTING_DEFAULTS };
 const on = k => S[k] !== false;
-const w = t => (S['look.wording'] || {})[t] || t;
+const w = t => t;
 const ACCENTS = { cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
-function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.cobalt; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]); }
+function applyLook() { const a = ACCENTS[S['look.accent']] || ACCENTS.cobalt; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
+  const modern = S['look.style'] !== 'classic'; document.body.classList.toggle('modern', modern); try { localStorage.setItem('sogo_style', modern ? 'modern' : 'classic'); } catch (e) {} applyWording(); }
+/* ---- wording the admin can change on any page (Farm ERP style) ---- */
+const WORD_SEL = 'h1,h2,h3,label,th,nav.tabs a,.view-title .muted,summary b,p.muted,button.btn,a.btn';
+function applyWording(root) {
+  const W = S['look.wording'] || {};
+  (root || document.getElementById('app') || document).querySelectorAll(WORD_SEL).forEach(el => {
+    if (el.closest('#word-bar,#word-modal')) return;
+    if (el.dataset.wo === undefined) { if ([...el.childNodes].some(n => n.nodeType === 1) || !el.textContent.trim() || el.textContent.trim().length > 140 || /^[\d$.,:\s−+%-]+$/.test(el.textContent.trim())) return; el.dataset.wo = el.textContent.trim(); }
+    const cur = el.textContent.trim();
+    if (cur !== el.dataset.wo && cur !== el.dataset.wset) { if (!cur || [...el.childNodes].some(n => n.nodeType === 1)) return; el.dataset.wo = cur; delete el.dataset.wset; }
+    const o = el.dataset.wo, v = Object.prototype.hasOwnProperty.call(W, o) ? W[o] : null;
+    if (v === '' && el.matches('p.muted,.view-title .muted')) { const ed = document.body.classList.contains('editing'); el.style.display = ed ? '' : 'none'; el.style.opacity = ed ? '.45' : ''; return; }
+    if (el.style.display === 'none' || el.style.opacity) { el.style.display = ''; el.style.opacity = ''; }
+    if (v == null || v === '') { if (el.dataset.wset) { delete el.dataset.wset; el.textContent = o; } return; }
+    if (cur !== v) { el.dataset.wset = v; el.textContent = v; }
+  });
+}
+let wordQueued = false;
+new MutationObserver(() => { if (wordQueued) return; wordQueued = true; requestAnimationFrame(() => { wordQueued = false; applyWording(); }); }).observe(document.body, { childList: true, subtree: true });
 const PAY_NAME = { cash: 'Cash USD', ecocash: 'EcoCash', swipe: 'Swipe', zig: 'ZiG', online: 'Paid online' };
 const TYPE_NAME = { 'dine-in': 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery', 'drive-in': 'Drive-in' };
 const ROLE_NAME = { owner: 'Owner / MD', manager: 'Accountant / branch manager', till: 'Till operator', kitchen: 'Kitchen', bar: 'Bar' };
@@ -569,6 +619,27 @@ const confirmDrop = btn => { if (btn.dataset.sure) return true; btn.dataset.sure
 addEventListener('online', () => { drawSync(); flush(); });
 addEventListener('offline', drawSync);
 setInterval(flush, 20000);
+
+/* ================= edit wording mode ================= */
+let wordEl = null;
+function setWordEditing(onOff) { document.body.classList.toggle('editing', onOff); $('word-bar').classList.toggle('hidden', !onOff); applyWording(); }
+document.addEventListener('click', e => {
+  if (!document.body.classList.contains('editing')) return;
+  const el = e.target.closest('[data-wo]'); if (!el || !el.closest('#app') || el.closest('nav.tabs')) return;
+  e.preventDefault(); e.stopPropagation();
+  wordEl = el; $('word-orig').textContent = el.dataset.wo; $('word-new').value = (S['look.wording'] || {})[el.dataset.wo] || el.dataset.wo;
+  $('word-hide').classList.toggle('hidden', !el.matches('p.muted,.view-title .muted'));
+  $('word-modal').classList.remove('hidden'); $('word-new').focus(); $('word-new').select();
+}, true);
+async function saveWord(v) {
+  const o = wordEl.dataset.wo, W = { ...(S['look.wording'] || {}) };
+  if (v === null || v === o) delete W[o]; else W[o] = v;
+  try { await api.saveSettings({ 'look.wording': W }); S['look.wording'] = W; $('word-modal').classList.add('hidden'); applyWording(); toast(v === '' ? 'Hidden' : 'Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); }
+}
+$('word-save').onclick = () => { const v = $('word-new').value.trim(); if (!v) return toast('Type the new wording, or press Back to original'); saveWord(v); };
+$('word-reset').onclick = () => saveWord(null);
+$('word-hide').onclick = () => saveWord('');
+$('word-done').onclick = () => setWordEditing(false);
 
 /* ================= calculator ================= */
 let calcExpr = '';
@@ -1389,11 +1460,16 @@ VIEWS.admin = async () => {
   if (sec === 'look') {
     const W = S['look.wording'] || {};
     box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
+      <section class="card grid"><h2 style="font-size:24px">Style</h2>${[['modern','Modern', 'Gradients, soft shadows, rounded cards'],['classic','Classic','Flat colours, simple lines']].map(([k, l, h]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0;min-height:44px"><input type="radio" name="lstyle" value="${k}" ${(S['look.style'] || 'modern') === k ? 'checked' : ''} style="width:22px;min-height:22px"><span><b>${l}</b><div class="muted" style="font-size:14px;font-weight:400">${h}</div></span></label>`).join('')}</section>
+      <section class="card grid"><h2 style="font-size:24px">Website style</h2>${[['modern','Modern','Gradients and soft shadows'],['classic','Classic','Flat enamel colours']].map(([k, l, h]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0;min-height:44px"><input type="radio" name="sstyle" value="${k}" ${(S['site.style'] || 'modern') === k ? 'checked' : ''} style="width:22px;min-height:22px"><span><b>${l}</b><div class="muted" style="font-size:14px;font-weight:400">${h}</div></span></label>`).join('')}
+        <p class="muted" style="margin:0;font-size:14px">To change words on the website, open it, tap the lock at the bottom, sign in, and choose Edit website text.</p>${HOSTED ? '<a class="btn ghost" href="../#edit-text">Edit website text</a>' : ''}</section>
+      <section class="card grid"><h2 style="font-size:24px">Edit wording on the page</h2><p style="margin:0">Go to any page, tap a heading, label, button or explanation line and type your own words. You can hide explanation lines you don't need.</p><button class="btn" id="go-edit">Start editing wording</button></section>
       <section class="card grid"><h2 style="font-size:24px">Colour</h2><div class="grid" style="gap:8px">${Object.entries(ACCENTS).map(([k, a]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0;min-height:44px"><input type="radio" name="accent" value="${k}" ${S['look.accent'] === k ? 'checked' : ''} style="width:22px;min-height:22px"><span style="width:28px;height:28px;border-radius:8px;background:${a[1]}"></span>${a[0]}</label>`).join('')}</div></section>
-      <form class="card grid" id="f-words"><h2 style="font-size:24px">Wording</h2><p class="muted" style="margin:0;font-size:14px">Rename the menu and page names to the words your staff use. Leave empty to keep the original.</p>
+      <form class="card grid" id="f-words"><h2 style="font-size:24px">Menu and page names</h2><p class="muted" style="margin:0;font-size:14px">Rename the menu and page names to the words your staff use. Leave empty to keep the original. Everything else: use Edit wording on the page.</p>
         <table><thead><tr><th>Original</th><th>Your wording</th></tr></thead><tbody>${WORDING_KEYS().map(k => `<tr><td>${esc(k)}</td><td><input data-wd="${esc(k)}" maxlength="30" value="${esc(W[k] || '')}" aria-label="New name for ${esc(k)}"></td></tr>`).join('')}</tbody></table><button class="btn">Save wording</button></form></div>`);
-    $('view').onchange = e => { const r = e.target.closest('[name=accent]'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); };
-    $('f-words').onsubmit = e => { e.preventDefault(); const o = {}; document.querySelectorAll('[data-wd]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.wd] = v; }); save({ 'look.wording': o }, 'Wording saved').then(() => route()); };
+    $('view').onchange = e => { const r = e.target.closest('[name=accent]'), st = e.target.closest('[name=lstyle]'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); if (st) save({ 'look.style': st.value }, 'Style changed'); const ss = e.target.closest('[name=sstyle]'); if (ss) save({ 'site.style': ss.value }, 'Website style changed'); };
+    $('go-edit').onclick = () => { setWordEditing(true); toast('Tap any heading or text to change it'); };
+    $('f-words').onsubmit = e => { e.preventDefault(); const o = { ...(S['look.wording'] || {}) }; document.querySelectorAll('[data-wd]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.wd] = v; else delete o[i.dataset.wd]; }); save({ 'look.wording': o }, 'Wording saved').then(() => route()); };
   }
   if (sec === 'lists') {
     let ecats = []; try { ecats = await api.expenseCats(); } catch (e) {}
