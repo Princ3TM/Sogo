@@ -76,6 +76,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
 }
 
 /* v2: phone, tablet and access fixes */
+.pic-note{margin:4px 0 0;font-size:13px;font-style:italic;color:rgba(23,25,30,.62)}.pic-note.light{color:rgba(255,255,255,.72)}.hero-pic .pic-note{text-align:center;margin-top:10px}
 .skip-link{position:absolute;left:8px;top:-60px;z-index:100;background:#17191E;color:#fff;padding:12px 16px;border-radius:12px;font-weight:700;text-decoration:none}.skip-link:focus{top:8px}
 @media (min-width:768px) and (max-width:1023.98px){.hero-grid{grid-template-columns:repeat(12,minmax(0,1fr))}.hero-text{grid-column:span 7/span 7}.hero-pic{display:block!important;grid-column:span 5/span 5}.hero-pic #hero-parallax-wrap{width:100%}#hero-title{font-size:56px}.hero-pic [data-action=hero-prev],.hero-pic [data-action=hero-next],.hero-pic #hero-caption-sub{display:none!important}.hero-pic #hero-caption-name{font-size:22px;padding:0 18px}}
 .enamel-price-pill{color:#9E0C06!important}
@@ -246,6 +247,7 @@ nav[aria-label="Mobile quick actions"] a[aria-current="true"] svg{transform:tran
               </div>
               <div id="hero-dots" class="absolute top-[7%] left-1/2 -translate-x-1/2 flex items-center gap-1.5 bg-espresso/55 px-2.5 py-1.5 rounded-full"></div>
             </div>
+            <p class="pic-note">Picture for illustration only.</p>
           </div>
         </div>
       </div>
@@ -273,6 +275,7 @@ nav[aria-label="Mobile quick actions"] a[aria-current="true"] svg{transform:tran
         <div class="min-w-0">
           <h2 class="font-display font-black text-4xl sm:text-5xl leading-none text-espresso">On the menu</h2>
           <p class="text-sm text-espresso/75 mt-1">Tap <strong>Ingredients &amp; Allergens</strong> on any dish for dietary details.</p>
+          <p class="pic-note">Pictures are for illustration only. Your meal may look different.</p>
         </div>
         <div class="relative w-full md:w-72 shrink-0">
           <svg class="w-4 h-4 text-espresso/55 absolute left-3.5 top-1/2 -translate-y-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -291,6 +294,7 @@ nav[aria-label="Mobile quick actions"] a[aria-current="true"] svg{transform:tran
           <div class="min-w-0">
             <h2 class="font-display font-black text-4xl sm:text-5xl leading-none text-amberGold">From the cooler</h2>
             <p class="text-[15px] text-bone/85 mt-1">Cold lagers, ciders, spirits and soft drinks.</p>
+            <p class="pic-note light">Pictures are for illustration only.</p>
           </div>
           <div id="bar-filters" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
         </div>
@@ -597,6 +601,10 @@ nav[aria-label="Mobile quick actions"] a[aria-current="true"] svg{transform:tran
     let settingsReady = false;
     function applySettings() {
       const g = k => SITE[k];
+      { const hs = g('site.hero'), sec = Number(g('site.hero_seconds'));
+        const list = Array.isArray(hs) ? hs.filter(x => x && typeof x === 'object').slice(0, 8).map(x => ({ id: typeof x.id === 'string' ? x.id : '', name: String(x.name || '').slice(0, 60), sub: String(x.sub || '').slice(0, 90), image: safeImg(x.image), show_price: x.show_price !== false, price: Number(x.price) || null })).filter(x => x.name) : [];
+        HERO_SLIDES = list.length ? list : HERO_DEFAULT; HERO_SECONDS = sec >= 3 && sec <= 15 ? sec : 4.5;
+        const sig = JSON.stringify([HERO_SLIDES, HERO_SECONDS]); if (sig !== heroSig) { heroSig = sig; if (heroIndex >= HERO_SLIDES.length) heroIndex = 0; if ($('hero-slides-container').childElementCount) renderHero(); } }
       const lu = g('business.logo_url'), okL = typeof lu === 'string' && lu.startsWith(SUPABASE_URL + '/storage/v1/object/public/brand/');
       document.querySelectorAll('img[data-logo]').forEach(i => { const want = okL ? lu : 'logo-sm.png'; if (i.getAttribute('src') !== want) i.src = want; });
       document.querySelectorAll('link[data-logo-icon]').forEach(l => { l.href = okL ? lu : (l.rel === 'icon' ? 'favicon-64.png' : 'apple-touch-icon.png'); });
@@ -762,12 +770,13 @@ ${o.pieces}
       { id: 'house-spirit', sku: 'SOGO-0106', name: 'House Spirits (Single Shot)', category: 'Spirits', price: 2.50, description: 'Ask at the bar for our available whiskey, gin, vodka, or brandy selection.', status: 'Available', ingredients: 'Distilled spirit', allergens: [], image: '' }
     ];
 
-    const HERO_SLIDES = [
+    const HERO_DEFAULT = [
       { id: 'sadza-beef', name: 'Sadza & Beef Stew', sub: 'Served hot with covo & rich gravy', price: 5.50 },
       { id: 'sadza-quarter-chicken', name: 'Flame-Grilled Quarter Chicken', sub: 'Charred spiced skin with sadza', price: 5.50 },
       { id: 'mazondo', name: 'Traditional Mazondo', sub: 'Slow-simmered in thick savoury gravy', price: 6.00 },
       { id: 'bar', name: 'Ice-Cold Bar & Cooler', sub: "Hunter's Dry, Castle Lite & Black Label", price: 2.00 }
     ];
+    let HERO_SLIDES = HERO_DEFAULT, HERO_SECONDS = 4.5, heroSig = '';
 
     const FOOD_CATEGORIES = ['All', 'Sadza Meals', 'Traditional Specials', 'Quick Grills & Sides'];
     const BAR_CATEGORIES = ['All', 'Beers & Ciders', 'Soft Drinks & Water', 'Spirits'];
@@ -839,7 +848,7 @@ ${o.pieces}
     /* ---------- Hero (desktop slideshow, lazy images) ---------- */
     function heroImage(s) {
       const item = items.find(i => i.id === s.id);
-      return safeImg(item && item.image) || ART[s.id];
+      return safeImg(s.image) || safeImg(item && item.image) || ART[s.id] || ART['sadza-beef'];
     }
     function renderHero() {
       $('hero-slides-container').innerHTML = HERO_SLIDES.map((s, idx) => `
@@ -856,7 +865,8 @@ ${o.pieces}
       const item = items.find(i => i.id === s.id);
       $('hero-caption-name').textContent = s.name;
       $('hero-caption-sub').textContent = s.sub;
-      $('hero-caption-price').textContent = formatPrice(item ? item.price : s.price);
+      const pr = item ? item.price : s.price; $('hero-caption-price').textContent = formatPrice(pr); $('hero-caption-price').style.display = s.show_price === false || !(Number(pr) > 0) ? 'none' : '';
+      $('hero-caption-sub').style.display = s.sub ? '' : 'none';
     }
     function goToHero(idx) {
       const slides = document.querySelectorAll('.hero-slide');
@@ -875,8 +885,8 @@ ${o.pieces}
     }
     function startHeroTimer() {
       clearInterval(heroTimer);
-      if (reduceMotion.matches || window.innerWidth < 1024) return;
-      heroTimer = setInterval(() => goToHero(heroIndex + 1), 4500);
+      if (reduceMotion.matches || window.innerWidth < 768 || HERO_SLIDES.length < 2) return;
+      heroTimer = setInterval(() => goToHero(heroIndex + 1), HERO_SECONDS * 1000);
     }
     reduceMotion.addEventListener?.('change', startHeroTimer);
 

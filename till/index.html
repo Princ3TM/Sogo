@@ -1904,6 +1904,59 @@ VIEWS.insights = async () => {
       window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener'); }
     if (pr) { if (!confirmOnce(pr, 'Tap again to change the price')) return; try { await api.updateMenu(pr.dataset.insPrice, { price: +pr.dataset.p }); const mm = cache.menu.find(x => x.id === pr.dataset.insPrice); if (mm) mm.price = +pr.dataset.p; toast('Price changed. The till and website use it now.'); VIEWS.insights(); } catch (err) { toast('Not changed: ' + errMsg(err)); } } };
 };
+
+/* ---------- Website banner (rotating pictures) editor ---------- */
+const HERO_DEFAULT = [{ id: 'sadza-beef', name: 'Sadza & Beef Stew', sub: 'Served hot with covo & rich gravy' }, { id: 'sadza-quarter-chicken', name: 'Flame-Grilled Quarter Chicken', sub: 'Charred spiced skin with sadza' },
+  { id: 'mazondo', name: 'Traditional Mazondo', sub: 'Slow-simmered in thick savoury gravy' }, { id: 'bar', name: 'Ice-Cold Bar & Cooler', sub: "Hunter's Dry, Castle Lite & Black Label", price: 2 }];
+async function squarePic(file) { // centre-crop to a square and shrink, so the round banner loads fast
+  const im = await new Promise((ok, no) => { const x = new Image(); x.onload = () => ok(x); x.onerror = () => no(new Error('Could not read that picture')); x.src = URL.createObjectURL(file); });
+  const side = Math.min(im.width, im.height), out = Math.min(900, side), c = document.createElement('canvas'); c.width = c.height = out;
+  c.getContext('2d').drawImage(im, (im.width - side) / 2, (im.height - side) / 2, side, side, 0, 0, out, out);
+  return await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.85));
+}
+function bannerEditor(el, save) {
+  if (!el) return; const canEdit = canDo('admin_settings');
+  let list = (Array.isArray(S['site.hero']) && S['site.hero'].length ? S['site.hero'] : HERO_DEFAULT).map(x => ({ id: '', sub: '', image: '', show_price: true, ...x })), secs = Number(S['site.hero_seconds']) || 4.5, dirty = false;
+  const dishes = cache.menu.filter(m => m.active !== false && !isPack(m));
+  const pic = x => x.image || cache.menu.find(m => m.id === x.id)?.image_url || '';
+  const draw = () => { el.innerHTML = `<h2 style="font-size:24px">Website banner (rotating pictures)</h2>
+    <p class="muted" style="margin:0;font-size:14px">The round pictures at the top of the website, on tablets and computers. Square photos work best; they are cut to a circle. Without your own picture, the dish's menu photo is used. Up to 8.</p>
+    <div class="grid" style="gap:10px">${list.map((x, i) => `<div class="card" style="padding:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:start;box-shadow:none;border:2px solid var(--line)" data-hi="${i}">
+      <div style="width:84px;height:84px;border-radius:50%;overflow:hidden;background:var(--sand);display:grid;place-items:center;border:3px solid var(--cobalt)">${pic(x) ? `<img src="${esc(pic(x))}" alt="" style="width:100%;height:100%;object-fit:cover">` : '<span class="muted" style="font-size:11.5px;text-align:center;line-height:1.2">Standard drawing</span>'}</div>
+      <div class="grid" style="gap:8px">
+        <div class="grid two-up"><div><label for="hs-n${i}">Title</label><input id="hs-n${i}" data-hk="name" maxlength="60" value="${esc(x.name)}"></div>
+          <div><label for="hs-d${i}">Dish (for price and photo)</label><select id="hs-d${i}" data-hk="id"><option value="">None</option>${dishes.map(m => `<option value="${esc(m.id)}" ${m.id === x.id ? 'selected' : ''}>${esc(m.name)}</option>`).join('')}</select></div></div>
+        <div><label for="hs-s${i}">Small line under the title</label><input id="hs-s${i}" data-hk="sub" maxlength="90" value="${esc(x.sub)}"></div>
+        <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:40px"><input type="checkbox" data-hk="show_price" ${x.show_price !== false ? 'checked' : ''} style="width:22px;min-height:22px">Show the price</label>
+        <div class="row" style="gap:6px;flex-wrap:wrap"><label class="btn small ghost" style="cursor:pointer">${x.image ? 'Replace picture' : 'Upload picture'}<input type="file" accept="image/png,image/jpeg,image/webp" class="hidden" data-hpic="${i}"></label>
+          ${x.image ? `<button type="button" class="btn small ghost" data-hact="nopic" data-i="${i}">Use the dish photo</button>` : ''}
+          <button type="button" class="btn small ghost" data-hact="up" data-i="${i}" ${i === 0 ? 'disabled' : ''} aria-label="Move up">↑</button><button type="button" class="btn small ghost" data-hact="down" data-i="${i}" ${i === list.length - 1 ? 'disabled' : ''} aria-label="Move down">↓</button>
+          <button type="button" class="btn small ghost rec-rm" data-hact="rm" data-i="${i}" ${list.length < 2 ? 'disabled' : ''}>Remove</button></div></div></div>`).join('')}</div>
+    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap"><button type="button" class="btn ghost" data-hact="add" ${list.length >= 8 ? 'disabled' : ''}>Add a picture</button>
+      <div><label for="hs-sec">Seconds per picture</label><input id="hs-sec" type="number" min="3" max="15" step="0.5" value="${secs}" style="width:120px"></div></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-hact="save">Save banner</button><button type="button" class="btn ghost" data-hact="reset">Back to the standard pictures</button>${dirty ? '<span class="pill warn">Not saved yet</span>' : ''}</div>`;
+    if (!canEdit) el.querySelectorAll('input,select,button').forEach(b => { b.disabled = true; }); };
+  const readRow = i => { const r = el.querySelector(`[data-hi="${i}"]`); if (!r) return; r.querySelectorAll('[data-hk]').forEach(f => { list[i][f.dataset.hk] = f.type === 'checkbox' ? f.checked : f.value.trim(); }); };
+  const readAll = () => list.forEach((_, i) => readRow(i));
+  el.addEventListener('change', async e => { e.stopPropagation(); const f = e.target;
+    if (f.dataset.hpic != null) { const i = +f.dataset.hpic, file = f.files[0]; if (!file) return; readAll();
+      if (file.size > 15e6) return toast('That picture is too big. Use one under 15 MB.');
+      try { toast('Uploading…'); const blob = await squarePic(file); const url = await api.uploadBrand(blob, 'banner'); list[i].image = url; dirty = true; draw(); toast('Picture added. Press Save banner.'); } catch (err) { toast('Not uploaded: ' + errMsg(err)); } return; }
+    if (f.dataset.hk) { readAll(); if (f.dataset.hk === 'id' && f.value) { const m = cache.menu.find(x => x.id === f.value), i = +f.closest('[data-hi]').dataset.hi; if (m && !list[i].name) list[i].name = m.name; } dirty = true; draw(); }
+    if (f.id === 'hs-sec') { dirty = true; } });
+  el.addEventListener('click', async e => { const b = e.target.closest('[data-hact]'); if (!b) return; e.stopPropagation(); readAll(); const i = +b.dataset.i, a = b.dataset.hact;
+    if (a === 'up' && i > 0) [list[i - 1], list[i]] = [list[i], list[i - 1]];
+    if (a === 'down' && i < list.length - 1) [list[i + 1], list[i]] = [list[i], list[i + 1]];
+    if (a === 'rm') { if (!confirmOnce(b, 'Tap again')) return; list.splice(i, 1); }
+    if (a === 'nopic') list[i].image = '';
+    if (a === 'add') list.push({ id: '', name: '', sub: '', image: '', show_price: true });
+    if (a === 'reset') { if (!confirmOnce(b, 'Tap again to reset')) return; list = HERO_DEFAULT.map(x => ({ id: '', sub: '', image: '', show_price: true, ...x })); secs = 4.5; await save({ 'site.hero': [], 'site.hero_seconds': 4.5 }, 'Standard banner back on the website'); dirty = false; draw(); return; }
+    if (a === 'save') { const clean = list.map(x => ({ id: x.id || '', name: (x.name || '').slice(0, 60), sub: (x.sub || '').slice(0, 90), image: /^https:\/\//.test(x.image || '') || /^data:image\//.test(x.image || '') ? x.image : '', show_price: x.show_price !== false, ...(x.price ? { price: x.price } : {}) }));
+      if (clean.some(x => !x.name)) return toast('Every picture needs a title'); const sv = parseFloat(el.querySelector('#hs-sec').value); if (!(sv >= 3 && sv <= 15)) return toast('Seconds per picture: 3 to 15');
+      secs = sv; await save({ 'site.hero': clean, 'site.hero_seconds': sv }, 'Banner saved. The website shows it now.'); dirty = false; draw(); return; }
+    dirty = true; draw(); });
+  draw();
+}
 /* ---------- Orders board ---------- */
 VIEWS.orders = async () => {
   setView(title('Orders', 'Today · moves left to right', `<button class="btn ghost" id="o-refresh">Refresh</button>`) + loaderHTML());
@@ -3396,6 +3449,7 @@ VIEWS.admin = async () => {
       <section class="card grid"><h2 style="font-size:24px">Animations</h2><p class="muted" style="margin:0;font-size:14px">Short, light movements: sections fading in as you scroll, dish photos fading in, the order basket bouncing when something is added, buttons pressing in. Phones set to reduce motion never see them.</p>
         <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-site" ${S['site.motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Animations on the website</label>
         <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-till" ${S['look.motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Animations in the till and back office</label></section>
+      <section class="card grid" style="grid-column:1/-1" id="hero-ed"></section>
       <section class="card grid" style="grid-column:1/-1"><h2 style="font-size:24px">Loading animation</h2><p class="muted" style="margin:0;font-size:14px">What shows while a page is loading. Tap one to choose it.</p>
         <div class="ldr-pick" role="radiogroup" aria-label="Loading animation">${LOADERS.map(([k, l, h]) => `<label><input type="radio" name="ldr" value="${k}" ${(S['look.loader'] || 'pot') === k ? 'checked' : ''}>${loaderHTML('', k)}<span>${l}</span><small>${h}</small></label>`).join('')}</div></section>
       <section class="card grid"><h2 style="font-size:24px">Edit wording on the page</h2><p style="margin:0">Go to any page, tap a heading, label, button or explanation line and type your own words. You can hide explanation lines you don't need.</p><button class="btn" id="go-edit">Start editing wording</button></section>
@@ -3403,6 +3457,7 @@ VIEWS.admin = async () => {
       <form class="card grid" id="f-words"><h2 style="font-size:24px">Menu and page names</h2><p class="muted" style="margin:0;font-size:14px">Rename the menu and page names to the words your staff use. Leave empty to keep the original. Everything else: use Edit wording on the page.</p>
         <table><thead><tr><th>Original</th><th>Your wording</th></tr></thead><tbody>${WORDING_KEYS().map(k => `<tr><td>${esc(k)}</td><td><input data-wd="${esc(k)}" maxlength="30" value="${esc(W[k] || '')}" aria-label="New name for ${esc(k)}"></td></tr>`).join('')}</tbody></table><button class="btn">Save wording</button></form></div>`);
     $('view').onchange = e => { const r = e.target.closest('[name=accent]'), st = e.target.closest('[name=lstyle]'), ld = e.target.closest('[name=ldr]'); if (ld) save({ 'look.loader': ld.value }, 'Loading animation changed'); if (e.target.id === 'mo-site') save({ 'site.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Website animations on' : 'Website animations off'); if (e.target.id === 'mo-till') save({ 'look.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Till animations on' : 'Till animations off'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); if (st) save({ 'look.style': st.value }, 'Style changed'); const ss = e.target.closest('[name=sstyle]'); if (ss) save({ 'site.style': ss.value }, 'Website style changed'); };
+    bannerEditor($('hero-ed'), save);
     $('go-edit').onclick = () => { setWordEditing(true); toast('Tap any heading or text to change it'); };
     $('f-words').onsubmit = e => { e.preventDefault(); const o = { ...(S['look.wording'] || {}) }; document.querySelectorAll('[data-wd]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.wd] = v; else delete o[i.dataset.wd]; }); save({ 'look.wording': o }, 'Wording saved').then(() => route()); };
   }
