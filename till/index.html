@@ -112,6 +112,12 @@ body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,trans
   body.motion .tbump{animation:till-bump .35s ease}@keyframes till-bump{40%{transform:scale(1.06)}}
 }
 
+.ins-bars{display:flex;gap:8px;align-items:flex-end;min-height:170px;padding-top:6px;min-width:max-content}.ins-bar{display:grid;justify-items:center;gap:4px;width:52px;font-size:12px}.ins-sep{align-self:stretch;width:2px;background:var(--line);margin:0 4px}.ins-bar i{display:block;width:24px;border-radius:6px 6px 2px 2px}.ins-bar i.past{background:#B8BCC4}.ins-bar i.next{background:var(--cobalt)}.ins-bar b{font-size:12.5px}.ins-bar span{font-size:11.5px;color:var(--muted)}
+.ins-key{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin:0 3px 0 8px}.ins-key.past{background:#B8BCC4}.ins-key.next{background:var(--cobalt)}
+label.btn{font-size:16px;font-weight:700;margin:0}
+.ins-tight{width:100%;border-collapse:collapse}.ins-tight td,.ins-tight th{padding:8px 4px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left}.ins-tight .r{text-align:right}
+.ins-warn{list-style:none;margin:0;padding:0;display:grid;gap:8px}.ins-warn li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;border-left:5px solid #F5B400;background:#FFF8E6}.ins-warn li.bad{border-left-color:var(--chilli);background:#FDECEC}
+
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -345,7 +351,7 @@ const SETTING_DEFAULTS = {
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'security.idle_minutes': 0, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
   'till.packaging': { types: ['takeaway'], items: [{ menu_item_id: 'pk-kaylite', per: 'meal', qty: 1 }, { menu_item_id: 'pk-bag', per: 'order', qty: 1 }] }, 'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
-  'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10,
+  'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10, 'insights.config': { weeks: 6, buffer_pct: 10, target_margin: 60, late_hour: 20, runout_days: 3, unexplained_pct: 10, loss_pct: 3 },
   'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
 };
 const PUBLIC_SETTING = k => k.startsWith('business.') || k.startsWith('site.');
@@ -465,6 +471,7 @@ const live = {
   voidOrderApproved: (order, token, reason) => q(sb.rpc('void_order_approved', { p_order: order, p_token: token, p_reason: reason })),
   changeOrderApproved: (order, token, lines, reason, tendered) => q(sb.rpc('change_order_approved', { p_order: order, p_token: token, p_lines: lines, p_reason: reason, p_tendered: tendered })),
   orderChanges: order => q(sb.from('order_changes').select('*').eq('order_id', order).order('created_at')),
+  voidsSince: from => q(sb.from('orders').select('id,business_date,created_at,updated_at,void_reason,cashier').eq('status', 'void').gte('business_date', from)),
   updateMenu: (id, patch) => q(sb.from('menu_items').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
   updateRecipe: (mid, rid, qty) => q(sb.from('recipe_lines').update({ qty_per_plate: qty, is_estimate: false }).eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')),
   listStaff: () => q(sb.rpc('list_staff')),
@@ -521,6 +528,7 @@ const live = {
   reorder: () => q(sb.from('v_reorder').select('*')),
   addSupplierPayment: row => q(sb.from('supplier_payments').upsert(row, { onConflict: 'client_ref', ignoreDuplicates: true }).select('id')),
   settings: () => q(sb.from('app_settings').select('key,value')),
+  uploadBrand: async (blob, prefix) => { const ext = blob.type === 'image/jpeg' ? 'jpg' : 'png'; const path = `${prefix}-${Date.now()}.${ext}`; const up = await sb.storage.from('brand').upload(path, blob, { contentType: blob.type || 'image/png', upsert: false }); if (up.error) throw up.error; return sb.storage.from('brand').getPublicUrl(path).data.publicUrl; },
   uploadLogo: async blob => { const path = `logo-${Date.now()}.png`; const up = await sb.storage.from('brand').upload(path, blob, { contentType: 'image/png', upsert: false }); if (up.error) throw up.error; return sb.storage.from('brand').getPublicUrl(path).data.publicUrl; },
   saveSettings: obj => q(sb.from('app_settings').upsert(Object.entries(obj).map(([key, value]) => ({ key, value, is_public: PUBLIC_SETTING(key) })), { onConflict: 'key' }).select('key')).then(r => { if (r.length !== Object.keys(obj).length) throw new Error('Not allowed for your role'); }),
   auditLog: () => q(sb.from('audit_log').select('*').order('at', { ascending: false }).limit(150)),
@@ -592,6 +600,11 @@ function makeDemo() {
     const o = { id: oid++, business_date: d, channel: ch, table_label: tbl, status, payment_method: pay, cashier: 'demo', created_at: new Date(Date.now() - (ago || 0) * 60000).toISOString(), lines: lines.map(([m, qty, tb, sw, dp]) => ({ id: lid++, menu_item_id: m, qty, unit_price: menu.find(x => x.id === m).price, takeaway_bottles: tb || 0, swapped_empties: sw || 0, deposit_bottles: dp || 0 })) };
     totals(o); orders.push(o);
   };
+  { const WD = [1.35, 0.8, 0.85, 0.9, 1.05, 1.4, 1.6], base = [['sadza-quarter-chicken', 30], ['sadza-beef', 26], ['mazondo', 7], ['sadza-tbone', 6], ['chicken-chips', 8], ['castle-lite', 48]];
+    let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    for (let k = 42; k >= 2; k--) { const d = addDays(T, -k), w = new Date(d + 'T12:00:00').getDay(), f = WD[w] * (0.85 + rnd() * 0.3) * (1 + (42 - k) * 0.004);
+      const ls = base.filter(([m]) => menu.some(x => x.id === m)).map(([m, q]) => [m, Math.max(0, Math.round(q * f * (0.8 + rnd() * 0.4)))]).filter(l => l[1] > 0);
+      if (ls.length) { O(d, 'dine-in', 'Table 1', 'paid', 'cash', ls.map(([m, q]) => [m, Math.ceil(q / 2)])); O(d, 'takeaway', 'Counter', 'paid', 'ecocash', ls.map(([m, q]) => [m, Math.floor(q / 2)]).filter(l => l[1] > 0)); } } }
   O(Y, 'dine-in', 'Table 2', 'paid', 'cash', [['sadza-quarter-chicken', 18], ['sadza-beef', 16], ['castle-lite', 30, 3, 1, 2]]);
   O(Y, 'takeaway', 'Counter', 'paid', 'ecocash', [['sadza-quarter-chicken', 18], ['sadza-beef', 15], ['castle-lite', 28, 2, 2, 0], ['mazondo', 6]]);
   O(T, 'dine-in', 'Table 4', 'paid', 'cash', [['sadza-beef', 2], ['castle-lite', 3]], 140);
@@ -620,7 +633,7 @@ function makeDemo() {
     }));
     return Object.values(map);
   };
-  const usedBySales = (id, add) => itemSalesRange('0000', '9999').forEach(s => rec.filter(x => x.menu_item_id === s.menu_item_id && x.raw_material_id === id).forEach(x => add(s.business_date, -s.sold_qty * x.qty_per_plate)));
+  const usedBySales = (id, add) => itemSalesRange(addDays(T, -1), '9999').forEach(s => rec.filter(x => x.menu_item_id === s.menu_item_id && x.raw_material_id === id).forEach(x => add(s.business_date, -s.sold_qty * x.qty_per_plate)));
   const flows = id => { // day -> net change of fridge/store stock
     const f = {}; const add = (d, v) => f[d] = (f[d] || 0) + v;
     receipts.filter(r => r.raw_material_id === id).forEach(r => add(r.received_on, r.qty));
@@ -657,7 +670,7 @@ function makeDemo() {
     async empties() {
       return mats.filter(m => m.is_returnable_bottle).map(m => {
         const f = {}; const add = (d, v) => f[d] = (f[d] || 0) + v;
-        itemSalesRange('0000', '9999').forEach(s => rec.filter(x => x.menu_item_id === s.menu_item_id && x.raw_material_id === m.id).forEach(() => add(s.business_date, s.sold_qty - s.takeaway_bottles)));
+        itemSalesRange(addDays(T, -1), '9999').forEach(s => rec.filter(x => x.menu_item_id === s.menu_item_id && x.raw_material_id === m.id).forEach(() => add(s.business_date, s.sold_qty - s.takeaway_bottles)));
         let dep = 0, lost = 0;
         paid().forEach(o => o.lines.filter(l => rec.some(x => x.menu_item_id === l.menu_item_id && x.raw_material_id === m.id)).forEach(l => { add(o.business_date, l.swapped_empties); dep += l.deposit_bottles; lost += Math.max(0, l.takeaway_bottles - l.swapped_empties - l.deposit_bottles); }));
         events.filter(e => e.raw_material_id === m.id && ['empties_returned','empties_broken','deposit_refund','empties_adjust_in','empties_adjust_out'].includes(e.kind)).forEach(e => { add(e.happened_on, ['deposit_refund','empties_adjust_in'].includes(e.kind) ? e.qty : -e.qty); if (e.kind === 'deposit_refund') dep -= e.qty; });
@@ -748,6 +761,7 @@ function makeDemo() {
       ls.forEach(l => { if (l.id) { const x = o.lines.find(k => k.id === l.id); if (l.qty === 0) o.lines.splice(o.lines.indexOf(x), 1); else { x.qty = l.qty; x.deposit_bottles = Math.min(x.deposit_bottles || 0, l.qty); } } else if (l.qty > 0) o.lines.push({ id: lid++, menu_item_id: l.menu_item_id, qty: l.qty, unit_price: menu.find(m => m.id === l.menu_item_id).price, takeaway_bottles: 0, swapped_empties: 0, deposit_bottles: 0 }); });
       if (tendered != null) o.amount_tendered = tendered; totals(o); const c = chg.find(x => x.token === token); if (c) Object.assign(c, { used_at: new Date().toISOString(), reason }); else chg.push({ order_id: id, action: 'change', approved_by: staff.id, method: 'self', used_at: new Date().toISOString(), reason }); },
     async orderChanges(id) { return chg.filter(c => c.order_id === id); },
+    async voidsSince(from) { return orders.filter(o => o.status === 'void' && o.business_date >= from).map(({ lines, ...o }) => o); },
     async removeRecord(kind, id) {
       const P = { supplier: 'manage_suppliers', expense_type: 'manage_expense_types', menu_item: 'delete_menu', material: 'delete_menu', employee: 'delete_staff_records' }[kind];
       if (!canDo(P)) throw new Error('You are not allowed to remove this. Ask the owner to give you the permission.');
@@ -788,6 +802,7 @@ function makeDemo() {
       return { raw_material_id: m.id, name: m.name, category: m.category, unit: m.count_by, on_hand_now: x.on_hand_now, low_stock_level: x.low_stock_level, reorder_to: m.reorder_to || null, pack_name: m.pack_name, per_pack: m.per_pack, supplier_id: sid, supplier: sp2?.name || null, whatsapp: sp2?.whatsapp || null, phone: sp2?.phone || null, last_unit_cost: lr?.unit_cost ?? null, suggested_qty: Math.max(0, (m.reorder_to || x.low_stock_level * 2) - x.on_hand_now) }; }); },
     async addSupplierPayment(row) { if (!canDo('expenses')) throw new Error('Only people who record expenses can pay suppliers'); spays.push({ id: spays.length + 1, paid_on: today(), ...row }); },
     async settings() { return Object.entries(dset).map(([key, value]) => ({ key, value })); },
+    async uploadBrand(blob) { if (!canDo('admin_settings')) throw new Error('Only the owner changes this'); return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }); },
     async uploadLogo(blob) { if (!canDo('admin_settings')) throw new Error('Only the owner changes the logo'); return await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); }); },
     async saveSettings(obj) { if (!canDo('admin_settings')) throw new Error('Only the owner changes admin settings'); Object.assign(dset, obj); audit.unshift(...Object.keys(obj).map(k => ({ id: audit.length + 1, at: new Date().toISOString(), user_id: 'demo', table_name: 'app_settings', action: 'UPDATE', row_id: k, old_row: null, new_row: { key: k, value: obj[k] } }))); },
     async auditLog() { return audit; },
@@ -930,6 +945,7 @@ const TABS = [ // shown when the person's role is listed, or they have one of th
   { id: 'stocktake', label: 'Stock take', roles: [], need: ['stock_take','sign_off_stock'] },
   { id: 'empties', label: 'Bar & empties', roles: ['owner','manager','bar'], need: [] },
   { id: 'close', label: 'End of day', roles: [], need: ['close_day','sign_off_day'] },
+  { id: 'insights', label: 'Insights', roles: ['owner','manager'], need: ['view_reports'] },
   { id: 'reports', label: 'Reports', roles: [], need: ['view_reports'] },
   { id: 'expenses', label: 'Expenses', roles: [], need: ['expenses'] },
   { id: 'items', label: 'Items', roles: ['owner','manager'], need: ['edit_menu','see_costs','see_stock','see_sale_prices'] },
@@ -954,14 +970,15 @@ const TABS = [ // shown when the person's role is listed, or they have one of th
 const NAV_GROUPS = [
   ['', ['till', 'sales', 'orders', 'kitchen']],
   ['Stock', ['items', 'stock', 'stocktake', 'empties', 'suppliers']],
-  ['Money', ['close', 'expenses', 'reports']],
+  ['Money', ['insights', 'close', 'expenses', 'reports']],
   ['Staff & payroll', ['employees', 'register', 'advances', 'payroll']],
   ['Accounting', ['pnl', 'bsheet', 'ledger', 'journals', 'cashbank', 'coa']],
   ['Setup', ['menu']],
   ['Admin', ['admin', 'settings', 'look', 'staff', 'audit']]
 ];
-const NAV_HINT = { sales: 'Every order of the day with its number, total and how it was paid', till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'Logins, roles and what each person may do', admin: 'Switch parts of SOGO on or off', settings: 'Business details, logo, hours, money, alerts, payroll and tax, lists, month-end lock', look: 'Colours, style and wording', audit: 'Who changed what, backup and restore', employees: 'People, jobs, pay, start and end dates', register: 'Who came to work, absences and overtime', advances: 'Money given to staff and what is still owed', payroll: 'PAYE, NSSA, AIDS levy, NEC, payslips, approval', pnl: 'Sales, costs and profit for any period', bsheet: 'What SOGO owns and owes on a date', ledger: 'Every account and every entry', journals: 'Opening balances, owner money, corrections', cashbank: 'Money balances, move money, pay ZIMRA and NSSA', coa: 'The list of accounts' };
+const NAV_HINT = { insights: 'Forecast, what to prepare, stock running out, warnings, prices and the daily summary', sales: 'Every order of the day with its number, total and how it was paid', till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'Logins, roles and what each person may do', admin: 'Switch parts of SOGO on or off', settings: 'Business details, logo, hours, money, alerts, payroll and tax, lists, month-end lock', look: 'Colours, style and wording', audit: 'Who changed what, backup and restore', employees: 'People, jobs, pay, start and end dates', register: 'Who came to work, absences and overtime', advances: 'Money given to staff and what is still owed', payroll: 'PAYE, NSSA, AIDS levy, NEC, payslips, approval', pnl: 'Sales, costs and profit for any period', bsheet: 'What SOGO owns and owes on a date', ledger: 'Every account and every entry', journals: 'Opening balances, owner money, corrections', cashbank: 'Money balances, move money, pay ZIMRA and NSSA', coa: 'The list of accounts' };
 const ICON_PATHS = {
+  insights: '<path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 6-6"/><path d="M17 7h3v3"/>',
   till: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
   sales: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
   orders: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
@@ -1639,6 +1656,254 @@ function changeOrderFlow(o, after) {
         after && after(o.id, o.status === 'paid' && Math.abs(diff) > 0.004 ? (diff < 0 ? `Give back ${money(-diff)}` : `Collect ${money(diff)} more`) : ''); } catch (err) { toast('Not changed: ' + errMsg(err)); } } });
 }
 
+
+/* ================= Insights: forecast, prep plan, run-out, warnings, prices, daily summary (no AI, all arithmetic) ================= */
+const smartCfg = () => ({ weeks: 6, buffer_pct: 10, target_margin: 60, late_hour: 20, runout_days: 3, unexplained_pct: 10, loss_pct: 3, ...(S['insights.config'] || {}) });
+const WDAY = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long' });
+const WD3 = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short' });
+let insSec = 'forecast', insDay = null, insRep = null;
+/* ---------- Daily report: one model, drawn as a PDF file (or a printable page when offline) ---------- */
+async function saveFile(filename, blob) {
+  try { if (window.claude && window.claude.use) { const dl = await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(() => r(null), 3000))]); if (dl) { await dl.save({ filename, data: blob }); return; } } } catch (e) { if (e && e.name !== 'TypeError') { toast('Not saved: ' + errMsg(e)); return; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+async function imgData(src) { try { const r = await fetch(src, { mode: 'cors' }); if (!r.ok) return null; const b = await r.blob(); return await new Promise(ok => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => ok(null); fr.readAsDataURL(b); }); } catch (e) { return null; } }
+const REP_SECTIONS = [['boxes', 'Figure boxes (sales, change, cash-up, waste)'], ['split', 'Food and drinks bar'], ['top', 'Top sellers'], ['warnings', 'Needs a look'], ['plan', 'Plan for the next day'], ['runout', 'Running out soon']];
+const REP_DEFAULT = { title: 'Daily report', color: '#C40C05', logo: true, letterhead: '', top_n: 7, warn_n: 9, footer: '', sections: { boxes: true, split: true, top: true, warnings: true, plan: true, runout: true } };
+const repCfg = () => { const c = S['report.template'] || {}; return { ...REP_DEFAULT, ...c, sections: { ...REP_DEFAULT.sections, ...(c.sections || {}) } }; };
+const hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return [196, 12, 5]; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+async function reportPdf(R, cfgIn) {
+  const T = cfgIn || repCfg(), on = k => T.sections[k] !== false;
+  const lib = await loadScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js', 'jspdf');
+  const doc = new lib.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, M = 14, CW = W - M * 2, t = v => ascii(v);
+  const RED = hexRgb(T.color), INK = [23, 25, 30], MUTED = [100, 104, 112], LINE = [225, 226, 230], SOFT = [246, 246, 248];
+  const head = T.letterhead ? await imgData(T.letterhead) : null, logo = !head && T.logo ? await imgData(R.logo) : null;
+  let y;
+  if (head) { // the business's own letterhead across the top, then a title line
+    const im = await new Promise(ok => { const x = new Image(); x.onload = () => ok(x); x.onerror = () => ok(null); x.src = head; });
+    const hh = im ? Math.min(45, CW * im.height / im.width) : 30, hw = im ? Math.min(CW, hh * im.width / im.height) : CW;
+    try { doc.addImage(head, M + (CW - hw) / 2, 8, hw, hh); } catch (e) {}
+    y = 8 + hh + 6; doc.setFillColor(...RED); doc.rect(M, y, CW, 1.2, 'F'); y += 8;
+    doc.setTextColor(...RED); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(t(T.title), M, y);
+    doc.setTextColor(...INK); doc.setFontSize(11); doc.text(t(R.dayLong), W - M, y, { align: 'right' });
+    doc.setTextColor(...MUTED); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(t(R.partial ? 'Sales so far today' : 'Full day'), W - M, y + 5, { align: 'right' }); y += 10;
+  } else {
+    doc.setFillColor(...RED); doc.rect(0, 0, W, 30, 'F');
+    let hx = M; if (logo) { doc.setFillColor(255, 255, 255); doc.roundedRect(M, 5, 20, 20, 3, 3, 'F'); try { doc.addImage(logo, M + 1.5, 6.5, 17, 17); } catch (e) {} hx = M + 25; }
+    doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(20); doc.text(t(R.biz), hx, 15);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text(t(T.title), hx, 22);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text(t(R.dayLong), W - M, 15, { align: 'right' });
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(t(R.partial ? 'Sales so far today' : 'Full day'), W - M, 22, { align: 'right' }); y = 38;
+  }
+  if (on('boxes')) { const bw = (CW - 3 * 4) / 4;
+    R.boxes.forEach((b, i) => { const x = M + i * (bw + 4); doc.setFillColor(...SOFT); doc.setDrawColor(...LINE); doc.roundedRect(x, y, bw, 25, 3, 3, 'FD');
+      doc.setTextColor(...MUTED); doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.text(t(b.label), x + 4, y + 7);
+      doc.setTextColor(...(b.tone === 'bad' ? RED : b.tone === 'good' ? [31, 122, 58] : INK)); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(t(b.value), x + 4, y + 15.5);
+      if (b.sub) { doc.setTextColor(...MUTED); doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.text(doc.splitTextToSize(t(b.sub), bw - 8)[0], x + 4, y + 21.5); } });
+    y += 32; }
+  if (on('split') && R.rev > 0) { const fw = CW * (R.food / R.rev); doc.setFillColor(...RED); doc.rect(M, y, fw, 4, 'F'); doc.setFillColor(245, 124, 31); doc.rect(M + fw, y, CW - fw, 4, 'F');
+    doc.setTextColor(...MUTED); doc.setFontSize(8.5); doc.text(t(`Food ${money(R.food)} (${Math.round(R.food / R.rev * 100)}%)`), M, y + 9); doc.text(t(`Drinks ${money(R.drinks)} (${Math.round(R.drinks / R.rev * 100)}%)`), W - M, y + 9, { align: 'right' }); y += 16; }
+  const heading = (txt, x, yy) => { doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.text(t(txt), x, yy); doc.setDrawColor(...RED); doc.setLineWidth(0.6); doc.line(x, yy + 1.8, x + 12, yy + 1.8); };
+  const both = on('top') && on('warnings'), colW = both ? (CW - 8) / 2 : CW, lx = M, rx = both ? M + colW + 8 : M; let ly = y, ry = y;
+  if (on('top')) { heading('Top sellers', lx, ly); ly += 8; doc.setFontSize(9);
+    doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('Item', lx, ly); doc.text('Sold', lx + colW - 24, ly, { align: 'right' }); doc.text('Takings', lx + colW, ly, { align: 'right' }); ly += 2; doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(lx, ly, lx + colW, ly); ly += 5;
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(...INK);
+    (R.top.length ? R.top.slice(0, T.top_n) : [{ name: 'No sales', qty: '', rev: '' }]).forEach(r => { doc.text(doc.splitTextToSize(t(r.name), colW - 46)[0], lx, ly); doc.text(String(r.qty), lx + colW - 24, ly, { align: 'right' }); doc.text(r.rev === '' ? '' : t(money(r.rev)), lx + colW, ly, { align: 'right' }); ly += 6; });
+    if (!both) { ry = ly + 6; } }
+  if (on('warnings')) { heading(`Needs a look (${R.warnings.length})`, rx, ry); ry += 8; doc.setFontSize(9);
+    if (!R.warnings.length) { doc.setTextColor(31, 122, 58); doc.setFont('helvetica', 'bold'); doc.text('All clear. Nothing unusual found.', rx, ry); ry += 6; }
+    R.warnings.slice(0, T.warn_n).forEach(w => { const lines = doc.splitTextToSize(t(w.t), colW - 6); doc.setFillColor(...(w.lvl === 'bad' ? RED : [245, 180, 0])); doc.circle(rx + 1.4, ry - 1.2, 1.3, 'F'); doc.setTextColor(...INK); doc.setFont('helvetica', 'normal'); doc.text(lines, rx + 5, ry); ry += lines.length * 4.4 + 2; });
+    if (R.warnings.length > T.warn_n) { doc.setTextColor(...MUTED); doc.text(`and ${R.warnings.length - T.warn_n} more in the app`, rx + 5, ry); ry += 6; } }
+  y = Math.max(ly, ry) + (on('top') || on('warnings') ? 6 : 0);
+  if (on('plan')) { doc.setFillColor(...SOFT); doc.setDrawColor(...LINE); const prepRows = R.prep.slice(0, Math.max(1, Math.min(12, Math.floor((270 - y - 22) / 6)))), th = 22 + Math.max(1, prepRows.length) * 6; doc.roundedRect(M, y, CW, th, 3, 3, 'FD');
+    heading(`Plan for ${R.nextLong}`, M + 5, y + 8); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
+    doc.text(t(`Expect about ${money(R.nextRev)} in sales${R.accuracy != null ? ` (forecasts usually within ${Math.round(R.accuracy * 100)}%)` : ''}. Prepare:`), M + 5, y + 15);
+    let py = y + 21; doc.setTextColor(...INK);
+    prepRows.forEach(p => { doc.setFont('helvetica', 'bold'); doc.text(doc.splitTextToSize(t(p.name), 54)[0], M + 5, py); doc.setFont('helvetica', 'normal'); doc.text(t(p.qty), M + 62, py); if (p.take) { doc.setTextColor(...MUTED); doc.text('Take out of fridge', M + 116, py); doc.setTextColor(...INK); } if (p.short) { doc.setTextColor(...RED); doc.setFont('helvetica', 'bold'); doc.text(t('Short ' + p.short), W - M - 5, py, { align: 'right' }); doc.setFont('helvetica', 'normal'); doc.setTextColor(...INK); } py += 6; });
+    if (!prepRows.length) doc.text('No forecast yet. It starts after a few days of sales.', M + 5, py);
+    y += th + 8; }
+  if (on('runout') && R.runout.length && y < 262) { heading('Running out soon', M, y); y += 8; doc.setFontSize(9.5); doc.setFont('helvetica', 'normal'); doc.setTextColor(...INK);
+    R.runout.slice(0, Math.min(6, Math.floor((280 - y) / 6))).forEach(r => { doc.text(t(r.name), M, y); doc.text(t(r.when), M + 70, y); doc.setTextColor(...MUTED); doc.text(t(r.order ? 'Order ' + r.order : ''), M + 120, y); doc.setTextColor(...INK); y += 6; }); }
+  doc.setDrawColor(...LINE); doc.line(M, 284, W - M, 284); doc.setFontSize(8); doc.setTextColor(...MUTED);
+  doc.text(doc.splitTextToSize(t(T.footer ? T.footer : `Made by the ${R.biz} till from your own figures, ${R.made}. No internet AI used.`), CW)[0], M, 289);
+  if (T.footer) doc.text(t(R.made), W - M, 289, { align: 'right' });
+  return doc.output('blob');
+}
+function reportHTML(R, cfgIn) { // offline fallback: same content as a printable page
+  const T = cfgIn || repCfg(), on = k => T.sections[k] !== false, col = /^#[0-9a-f]{6}$/i.test(T.color) ? T.color : '#C40C05';
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(R.biz)} ${esc(T.title)} ${esc(R.dayLong)}</title><style>@page{size:A4;margin:14mm}body{font:12px/1.4 Arial,sans-serif;color:#17191E;margin:0}header{background:${col};color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;border-radius:6px}.lh{display:block;max-width:100%;max-height:45mm;margin:0 auto 6px}.tl{display:flex;justify-content:space-between;border-top:3px solid ${col};padding-top:6px}h1{margin:0;font-size:22px}h2{font-size:14px;margin:16px 0 6px;border-bottom:2px solid ${col};display:inline-block}.boxes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}.b{background:#F6F6F8;border:1px solid #E1E2E6;border-radius:6px;padding:8px}.b span{color:#646870;font-size:11px}.b b{display:block;font-size:18px}.cols{display:grid;grid-template-columns:${on('top') && on('warnings') ? '1fr 1fr' : '1fr'};gap:16px}table{width:100%;border-collapse:collapse}td,th{padding:4px 2px;border-bottom:1px solid #E1E2E6;text-align:left}td.r,th.r{text-align:right}li{margin:3px 0}.bad{color:${col}}footer{margin-top:16px;color:#646870;font-size:10px;border-top:1px solid #E1E2E6;padding-top:6px}</style></head><body>
+  ${T.letterhead ? `<img class="lh" src="${esc(T.letterhead)}" alt=""><div class="tl"><b style="color:${col};font-size:16px">${esc(T.title)}</b><span><b>${esc(R.dayLong)}</b> · ${R.partial ? 'Sales so far today' : 'Full day'}</span></div>` : `<header><div><h1>${esc(R.biz)}</h1>${esc(T.title)}</div><div style="text-align:right"><b>${esc(R.dayLong)}</b><br>${R.partial ? 'Sales so far today' : 'Full day'}</div></header>`}
+  ${on('boxes') ? `<div class="boxes">${R.boxes.map(b => `<div class="b"><span>${esc(b.label)}</span><b class="${b.tone === 'bad' ? 'bad' : ''}">${esc(b.value)}</b><span>${esc(b.sub || '')}</span></div>`).join('')}</div>` : ''}
+  <div class="cols">${on('top') ? `<div><h2>Top sellers</h2><table><tr><th>Item</th><th class="r">Sold</th><th class="r">Takings</th></tr>${R.top.slice(0, T.top_n).map(r => `<tr><td>${esc(r.name)}</td><td class="r">${r.qty}</td><td class="r">${money(r.rev)}</td></tr>`).join('')}</table></div>` : ''}
+  ${on('warnings') ? `<div><h2>Needs a look (${R.warnings.length})</h2><ul>${R.warnings.slice(0, T.warn_n).map(w => `<li class="${w.lvl === 'bad' ? 'bad' : ''}">${esc(w.t)}</li>`).join('') || '<li>All clear.</li>'}</ul></div>` : ''}</div>
+  ${on('plan') ? `<h2>Plan for ${esc(R.nextLong)}</h2><p>Expect about ${money(R.nextRev)} in sales. Prepare:</p><table>${R.prep.map(p => `<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.qty)}</td><td class="bad">${p.short ? 'Short ' + esc(p.short) : ''}</td><td class="r">${p.take ? 'Take out of the fridge' : ''}</td></tr>`).join('')}</table>` : ''}
+  ${on('runout') && R.runout.length ? `<h2>Running out soon</h2><table>${R.runout.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.when)}</td><td>${esc(r.order ? 'Order ' + r.order : '')}</td></tr>`).join('')}</table>` : ''}
+  <footer>${esc(T.footer || `Made by the ${R.biz} till from your own figures, ${R.made}. No internet AI used.`)}</footer></body></html>`;
+}
+const SAMPLE_REP = () => ({ biz: S['business.name'] || 'SOGO', logo: okLogo(S['business.logo_url']) ? S['business.logo_url'] : 'logo.png', day: today(), dayLong: new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), partial: false, rev: 520.5, food: 404.5, drinks: 116,
+  boxes: [{ label: 'Sales', value: '$520.50', sub: '154 plates, 58 drinks' }, { label: 'Vs last Friday', value: '+8%', tone: 'good', sub: '$482.00 that day' }, { label: 'Cash-up', value: 'Balanced', tone: 'good', sub: 'Money counted matches sales' }, { label: 'Waste & breakages', value: '$1.20', sub: '0.2% of sales' }],
+  top: [{ name: 'Sadza & Quarter Chicken', qty: 36, rev: 198 }, { name: 'Sadza & Beef Stew', qty: 31, rev: 170.5 }, { name: 'Castle Lite', qty: 58, rev: 116 }, { name: 'Traditional Mazondo', qty: 6, rev: 36 }],
+  warnings: [{ lvl: 'bad', t: 'Beef stew cuts: 1.2 kg more used than sales explain' }, { lvl: 'warn', t: 'Mealie meal runs out Tuesday (about 2 days left)' }, { lvl: 'warn', t: 'Delta Beverages: Castle Lite price up 11%' }],
+  nextLong: 'Saturday 26 December', nextRev: 877.5, accuracy: 0.12,
+  prep: [{ name: 'Chicken quarters', qty: '68 pieces (about 17 birds)', take: true, short: '' }, { name: 'Beef stew cuts', qty: '10 kg', take: true, short: '5.2 kg' }, { name: 'Mealie meal', qty: '31.7 kg (about 3.5 bags)', take: false, short: '' }],
+  runout: [{ name: 'Mealie meal', when: 'Runs out Tue 29 Dec', order: '40 kg' }], made: new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) });
+
+function buildForecaster(sales, C) {
+  const byDay = {}; sales.forEach(r => { (byDay[r.business_date] = byDay[r.business_date] || {})[r.menu_item_id] = (byDay[r.business_date]?.[r.menu_item_id] || 0) + Number(r.sold_qty || 0); });
+  const open = new Set(Object.keys(byDay).filter(d => d < today() && Object.values(byDay[d]).some(v => v > 0)));
+  const items = [...new Set(sales.map(r => r.menu_item_id))];
+  const dayRev = d => Object.entries(byDay[d] || {}).reduce((a, [m, q]) => a + q * Number(cache.menu.find(x => x.id === m)?.price || 0), 0);
+  const avgRev = (a, b) => { const ds = [...open].filter(d => d >= a && d <= b); return ds.length ? ds.reduce((x, d) => x + dayRev(d), 0) / ds.length : 0; };
+  const r1 = avgRev(addDays(today(), -14), addDays(today(), -1)), r0 = avgRev(addDays(today(), -28), addDays(today(), -15));
+  const trendRaw = r0 > 0 && r1 > 0 ? r1 / r0 : 1, trend = 1 + (Math.min(1.2, Math.max(0.85, trendRaw)) - 1) / 2;
+  function forDay(d, before) { // before: only use days earlier than this (for checking past forecasts)
+    const cut = before || today(), past = [];
+    for (let k = 1; k <= C.weeks + 4 && past.length < C.weeks; k++) { const x = addDays(d, -7 * k); if (x < cut && open.has(x)) past.push({ d: x, w: C.weeks - past.length }); }
+    let pool = past, basis = 'same-day';
+    if (past.length < 2) { pool = [...open].filter(x => x < cut && x >= addDays(cut, -28)).map(x => ({ d: x, w: 1 })); basis = 'all-days'; }
+    const out = {}; if (!pool.length) return { items: out, basis: 'none', weeks: 0 };
+    const sw = pool.reduce((a, p) => a + p.w, 0);
+    items.forEach(m => { const vals = pool.map(p => (byDay[p.d]?.[m] || 0)); const avg = pool.reduce((a, p, i) => a + vals[i] * p.w, 0) / sw;
+      const sd = Math.sqrt(vals.reduce((a, v) => a + (v - avg) ** 2, 0) / vals.length); const q = avg * (before ? 1 : trend);
+      if (q >= 0.3) out[m] = { q: Math.round(q), lo: Math.max(0, Math.floor(q - sd)), hi: Math.ceil(q + sd), last: past[0] ? (byDay[past[0].d]?.[m] || 0) : null }; });
+    return { items: out, basis, weeks: pool.length };
+  }
+  const revOf = f => Object.entries(f.items).reduce((a, [m, v]) => a + v.q * Number(cache.menu.find(x => x.id === m)?.price || 0), 0);
+  const checks = [...open].filter(d => d >= addDays(today(), -10)).sort().slice(-7).map(d => { const f = forDay(d, d), e = revOf(f), a = dayRev(d); return { d, expected: e, actual: a, err: a > 0 && e > 0 ? Math.abs(e - a) / a : null }; }).filter(c => c.err != null);
+  const accuracy = checks.length ? checks.reduce((a, c) => a + c.err, 0) / checks.length : null;
+  return { byDay, open, forDay, revOf, dayRev, trendRaw, checks, accuracy };
+}
+function materialNeeds(fcItems, mult = 1) { const need = {};
+  Object.entries(fcItems).forEach(([m, v]) => cache.recipes.filter(r => r.menu_item_id === m).forEach(r => { need[r.raw_material_id] = (need[r.raw_material_id] || 0) + v.q * mult * Number(r.qty_per_plate || 0); }));
+  return need; }
+const WHOLE = ['piece','portion','bottle','bundle'];
+const qtyText = (m, q) => m && WHOLE.includes(m.count_by) ? String(Math.ceil(q - 1e-9)) : n2(Math.ceil(q * 10) / 10);
+const packText = (m, qty) => m && m.per_pack && m.pack_name ? ` (about ${n2(Math.ceil(qty / Number(m.per_pack) * 2) / 2)} ${esc(m.pack_name)}${qty / Number(m.per_pack) > 1 ? 's' : ''})` : '';
+VIEWS.insights = async () => {
+  const C = smartCfg(); insDay = insDay || addDays(today(), 1);
+  setView(title('Insights', 'Worked out from your own sales and stock. No internet AI.') + loaderHTML('Working it out…'));
+  const from = addDays(today(), -(C.weeks * 7 + 35)), canCost = canDo('see_costs');
+  let sales = [], sums = [], stock = [], costs = [], ph = [], voids = [], cachedAt = null;
+  try { [sales, sums, stock, costs, ph, voids] = await Promise.all([api.itemSales(from, today()), api.summary(addDays(today(), -14), today()), api.stock(), canCost ? api.matCosts() : [], api.priceHistory().catch(() => []), api.voidsSince(addDays(today(), -7)).catch(() => [])]);
+    try { localStorage.setItem('sogo_insights_v1', JSON.stringify({ at: new Date().toISOString(), sales, sums, stock, costs: canCost ? costs : [], ph, voids })); } catch (e) {} }
+  catch (e) { try { const c = JSON.parse(localStorage.getItem('sogo_insights_v1') || 'null'); if (!c) throw e; ({ sales, sums, stock, ph, voids } = c); costs = canCost ? c.costs : []; cachedAt = c.at; } catch (e2) { setView(title('Insights') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; } }
+  const F = buildForecaster(sales, C), mname = id => menuName(id), price = id => Number(cache.menu.find(x => x.id === id)?.price || 0);
+  const isDrink = id => isDrinkCat(cache.menu.find(x => x.id === id)?.category);
+  const fcT = F.forDay(insDay), next7 = Array.from({ length: 7 }, (_, i) => addDays(today(), i)).map(d => ({ d, f: F.forDay(d) })).map(x => ({ ...x, rev: F.revOf(x.f) }));
+  const stockBy = Object.fromEntries(stock.map(r => [r.raw_material_id, r])), costBy = Object.fromEntries(costs.map(r => [r.raw_material_id, Number(r.avg_unit_cost || 0)]));
+  // daily use of each stock item over the next 7 days
+  const use7 = {}; next7.forEach(x => Object.entries(materialNeeds(x.f.items)).forEach(([k, v]) => { use7[k] = (use7[k] || 0) + v; }));
+  const runout = Object.entries(use7).map(([id, tot]) => { const m = mat(+id) || {}, s2 = stockBy[id] || {}, daily = tot / 7, have = Number(s2.on_hand_now ?? 0), days = daily > 0 ? have / daily : Infinity;
+    return { id: +id, name: m.name || s2.name || id, unit: m.count_by || s2.unit, have, daily, days, date: isFinite(days) ? addDays(today(), Math.floor(Math.max(0, days))) : null, order: Math.max(0, (m.reorder_to ? Number(m.reorder_to) : daily * 7 + Number(m.low_stock_level || 0)) - have), m }; })
+    .filter(r => r.daily > 0).sort((a, b) => a.days - b.days);
+  // warnings
+  const W = [], gapTol = Number(S['money.cash_gap_tolerance']) || 0.5;
+  const notUp = sums.filter(d => d.business_date >= addDays(today(), -7) && d.business_date < today() && Number(d.revenue) > 0 && d.money_received == null).map(d => d.business_date);
+  if (notUp.length) W.push({ lvl: 'warn', t: notUp.length === 1 ? `${fmtDate(notUp[0])} was not cashed up` : `${notUp.length} days not cashed up: ${notUp.map(WD3).join(', ')}`, go: '#close' });
+  sums.filter(d => d.business_date >= addDays(today(), -7) && d.business_date < today()).forEach(d => {
+    if (Number(d.revenue) > 0 && d.money_received == null) {}
+    else if (d.money_minus_sales != null && Math.abs(Number(d.money_minus_sales)) > gapTol) W.push({ lvl: 'bad', t: `${fmtDate(d.business_date)}: cash ${Number(d.money_minus_sales) < 0 ? 'short' : 'over'} by ${money(Math.abs(d.money_minus_sales))}`, go: '#close' });
+    if (Number(d.revenue) > 0 && Number(d.losses) / Number(d.revenue) * 100 > C.loss_pct) W.push({ lvl: 'warn', t: `${fmtDate(d.business_date)}: waste and breakages were ${money(d.losses)} (${Math.round(Number(d.losses) / Number(d.revenue) * 100)}% of sales)`, go: '#stock' }); });
+  stock.filter(r => r.count_variance != null && Number(r.count_variance) < 0).forEach(r => { const used = Number(r.used_by_sales_total || 0) + Number(r.issued_total || 0), gap = -Number(r.count_variance);
+    if (gap > 0 && (used <= 0 || gap / Math.max(used, 1e-9) * 100 >= C.unexplained_pct || ['meat'].includes(r.category))) W.push({ lvl: r.category === 'meat' ? 'bad' : 'warn', t: `${r.name}: ${n2(gap)} ${ul(r.unit)} more used than sales explain (count on ${fmtDate(r.last_count_on)})`, go: '#stock' }); });
+  const late = voids.filter(o => new Date(o.updated_at || o.created_at).getHours() >= C.late_hour);
+  if (late.length) W.push({ lvl: 'warn', t: `${late.length} order${late.length > 1 ? 's' : ''} voided after ${C.late_hour}:00 in the last 7 days (${late.map(o => '#' + o.id).join(', ')})`, go: '#sales' });
+  if (voids.length >= 5) W.push({ lvl: 'warn', t: `${voids.length} voids in the last 7 days`, go: '#sales' });
+  runout.filter(r => r.days <= C.runout_days).forEach(r => W.push({ lvl: r.days < 1 ? 'bad' : 'warn', t: r.days < 1 ? `${r.name} will run out today` : `${r.name} runs out ${WDAY(r.date)} (about ${Math.floor(r.days)} day${Math.floor(r.days) === 1 ? '' : 's'} left)`, go: '#suppliers' }));
+  const JUMP = Number(S['alerts.price_jump_pct']) || 10;
+  ph.filter(r => r.received_on >= addDays(today(), -14) && Number(r.change_pct) >= JUMP).forEach(r => W.push({ lvl: 'warn', t: `${r.supplier}: ${r.item} price up ${Math.round(r.change_pct)}%${canCost ? ` (${money(r.previous_cost)} to ${money(r.unit_cost)})` : ''}`, go: '#suppliers' }));
+  // prices
+  const T = C.target_margin / 100;
+  const dishes = cache.menu.filter(m => m.active !== false && !isPack(m) && cache.recipes.some(r => r.menu_item_id === m.id)).map(m => { const cost = cache.recipes.filter(r => r.menu_item_id === m.id).reduce((a, r) => a + Number(r.qty_per_plate || 0) * (costBy[r.raw_material_id] || 0), 0);
+    const pr = Number(m.price), mg = pr > 0 ? (pr - cost) / pr : 0, sug = cost > 0 ? Math.ceil(cost / (1 - T) * 2) / 2 : pr; return { m, cost, pr, mg, sug }; }).filter(x => x.cost > 0).sort((a, b) => a.mg - b.mg);
+  // daily summary
+  const yd = [...F.open].sort().pop(), ySum = sums.find(d => d.business_date === yd), lw = yd ? addDays(yd, -7) : null, lwRev = lw ? F.dayRev(lw) : 0, yRev = ySum ? Number(ySum.revenue) : (yd ? F.dayRev(yd) : 0);
+  const top = yd ? Object.entries(F.byDay[yd] || {}).filter(([m]) => !isDrink(m)).sort((a, b) => b[1] - a[1])[0] : null;
+  const prepLines = Object.entries(materialNeeds(F.forDay(addDays(today(), 1)).items, 1 + C.buffer_pct / 100)).map(([id, q]) => ({ m: mat(+id), q })).filter(x => x.m && x.m.kitchen_issue).map(x => `${qtyText(x.m, x.q)} ${ul(x.m.count_by)} ${x.m.name.toLowerCase()}`);
+  const summaryText = [`${S['business.short_name'] || 'SOGO'} – ${yd ? fmtDate(yd) : 'no sales yet'}`,
+    yd ? `Sales ${money(yRev)}${lwRev > 0 ? `, ${yRev >= lwRev ? 'up' : 'down'} ${Math.abs(Math.round((yRev / lwRev - 1) * 100))}% on last ${WD3(yd)} (${money(lwRev)})` : ''}.` : '',
+    top ? `Top dish: ${mname(top[0])}, ${top[1]} plates.` : '',
+    ySum ? (ySum.money_received == null ? 'Not cashed up yet.' : Math.abs(Number(ySum.money_minus_sales)) > gapTol ? `Cash ${Number(ySum.money_minus_sales) < 0 ? 'short' : 'over'} by ${money(Math.abs(ySum.money_minus_sales))}.` : 'Cash-up balanced.') : '',
+    ySum && Number(ySum.losses) > 0 ? `Waste and breakages ${money(ySum.losses)}.` : '',
+    W.length ? `Needs a look (${W.length}): ${W.slice(0, 4).map(w => w.t).join('; ')}${W.length > 4 ? '; and more in the app' : ''}.` : 'Nothing unusual.',
+    `${WDAY(addDays(today(), 1))}: expect about ${money(F.revOf(F.forDay(addDays(today(), 1))))}.${prepLines.length ? ' Take out: ' + prepLines.join(', ') + '.' : ''}`].filter(Boolean).join('\n');
+  const repDays = [...(F.byDay[today()] ? [today()] : []), ...[...F.open].sort().reverse().slice(0, 7)];
+  if (!insRep || !repDays.includes(insRep)) insRep = repDays.includes(yd) ? yd : repDays[0] || today();
+  const rd = insRep, rSum = sums.find(d => d.business_date === rd), rItems = Object.entries(F.byDay[rd] || {}), rRev = rSum ? Number(rSum.revenue) : F.dayRev(rd), rLw = F.dayRev(addDays(rd, -7));
+  const rFood = rSum ? Number(rSum.food_revenue) : rItems.filter(([m]) => !isDrink(m)).reduce((a, [m, q]) => a + q * price(m), 0), rDrinks = Math.max(0, rRev - rFood);
+  const nd = addDays(rd, 1), nf = F.forDay(nd), nPrep = materialNeeds(nf.items, 1 + C.buffer_pct / 100);
+  const cashBox = !rSum || rSum.money_received == null ? { label: 'Cash-up', value: rd === today() ? 'Not yet' : 'Not done', tone: rd === today() ? '' : 'bad', sub: rd === today() ? 'Day still open' : 'Do it in End of day' } : Math.abs(Number(rSum.money_minus_sales)) > gapTol ? { label: 'Cash-up', value: (Number(rSum.money_minus_sales) < 0 ? 'Short ' : 'Over ') + money(Math.abs(rSum.money_minus_sales)), tone: 'bad', sub: 'Money counted vs sales' } : { label: 'Cash-up', value: 'Balanced', tone: 'good', sub: 'Money counted matches sales' };
+  const REP = { biz: S['business.name'] || 'SOGO', logo: okLogo(S['business.logo_url']) ? S['business.logo_url'] : 'logo.png', day: rd, dayLong: new Date(rd + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), partial: rd === today(),
+    rev: rRev, food: rFood, drinks: rDrinks,
+    boxes: [{ label: 'Sales', value: money(rRev), sub: canCost && rSum && rSum.gross_profit != null ? `Profit ${money(rSum.gross_profit)} after food` : `${rItems.filter(([m]) => !isDrink(m)).reduce((a, [, q]) => a + q, 0)} plates, ${rItems.filter(([m]) => isDrink(m)).reduce((a, [, q]) => a + q, 0)} drinks` },
+      { label: `Vs last ${WDAY(rd)}`, value: rLw > 0 ? `${rRev >= rLw ? '+' : '-'}${Math.abs(Math.round((rRev / rLw - 1) * 100))}%` : 'n/a', tone: rLw > 0 ? (rRev >= rLw ? 'good' : 'bad') : '', sub: rLw > 0 ? `${money(rLw)} that day` : 'No sales that day' },
+      cashBox, { label: 'Waste & breakages', value: money(rSum ? rSum.losses : 0), tone: rSum && rRev > 0 && Number(rSum.losses) / rRev * 100 > C.loss_pct ? 'bad' : '', sub: rRev > 0 && rSum ? `${Math.round(Number(rSum.losses || 0) / rRev * 1000) / 10}% of sales` : '' }],
+    top: rItems.sort((a, b) => b[1] * price(b[0]) - a[1] * price(a[0])).slice(0, 7).map(([m, q]) => ({ name: mname(m), qty: q, rev: q * price(m) })),
+    warnings: W, nextLong: new Date(nd + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), nextRev: F.revOf(nf), accuracy: F.accuracy,
+    prep: Object.entries(nPrep).map(([id, q]) => ({ m: mat(+id), q, s2: stockBy[id] })).filter(x => x.m && x.q > 0).sort((a, b) => (b.m.kitchen_issue ? 1 : 0) - (a.m.kitchen_issue ? 1 : 0) || a.m.name.localeCompare(b.m.name)).map(x => { const sh = x.q - Number(x.s2?.on_hand_now ?? 0);
+      return { name: x.m.name, qty: `${qtyText(x.m, x.q)} ${ul(x.m.count_by)}${packText(x.m, x.q).replace(/&#39;|&amp;/g, '')}`, take: !!x.m.kitchen_issue, short: sh > 0.001 ? `${qtyText(x.m, sh)} ${ul(x.m.count_by)}` : '' }; }),
+    runout: runout.filter(r => r.days <= 7).slice(0, 6).map(r => ({ name: r.name, when: r.days < 1 ? 'Runs out today' : 'Runs out ' + fmtDate(r.date), order: r.order > 0 ? `${qtyText(r.m, r.order)} ${ul(r.unit)}` : '' })),
+    made: new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) };
+  const repName = `${ascii(REP.biz).replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'SOGO'} daily report ${rd}.pdf`;
+  // ---------- drawing ----------
+  const max7 = Math.max(1, ...next7.map(x => x.rev)), past7 = Array.from({ length: 7 }, (_, i) => addDays(today(), i - 7)).map(d => ({ d, rev: F.open.has(d) ? F.dayRev(d) : 0 })), maxAll = Math.max(max7, ...past7.map(x => x.rev));
+  const bars = (list, cls) => `${list.map(x => `<div class="ins-bar"><span class="num">${x.rev ? money(x.rev).replace('.00', '') : '–'}</span><i class="${cls}" style="height:${Math.max(2, Math.round(x.rev / maxAll * 120))}px"></i><b>${WD3(x.d)}</b></div>`).join('')}`;
+  const mStart = today().slice(0, 7) + '-01', mEnd = monthEnd(mStart), mtd = [...F.open].filter(d => d >= mStart).reduce((a, d) => a + F.dayRev(d), 0);
+  let rest = 0; for (let d = today(); d <= mEnd; d = addDays(d, 1)) rest += F.revOf(F.forDay(d));
+  const basisNote = f => f.basis === 'none' ? 'Not enough sales history yet. Forecasts start after a few days of sales.' : f.basis === 'all-days' ? `Based on the last ${f.weeks} trading days (not enough ${WDAY(insDay)}s yet).` : `Based on the last ${f.weeks} ${WDAY(insDay)}s, recent weeks counting more${Math.abs(F.trendRaw - 1) > 0.03 ? `, and sales ${F.trendRaw > 1 ? 'rising' : 'falling'} lately` : ''}.`;
+  const secs = [['forecast', 'Forecast'], ['prep', 'Prep plan'], ['stock', 'Running out'], ['warn', `Warnings (${W.length})`], ...(canCost ? [['prices', 'Prices']] : []), ['summary', 'Daily summary']];
+  if (!secs.some(x => x[0] === insSec)) insSec = 'forecast';
+  const plates = Object.entries(fcT.items).filter(([m]) => !isDrink(m)).sort((a, b) => b[1].q - a[1].q), drinks = Object.entries(fcT.items).filter(([m]) => isDrink(m)).sort((a, b) => b[1].q - a[1].q);
+  const prepNeed = materialNeeds(fcT.items, 1 + C.buffer_pct / 100);
+  const body = {
+    forecast: `<div class="sales-stats">${statRow([stat(`Expected ${WD3(insDay)}`, money(F.revOf(fcT))), stat('Next 7 days', money(next7.reduce((a, x) => a + x.rev, 0))), stat('This month (likely)', money(mtd + rest)), stat('Usually within', F.accuracy == null ? '—' : '±' + Math.round(F.accuracy * 100) + '%')])}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:14px;align-items:start">
+        <section class="card" style="grid-column:1/-1"><h2 style="font-size:24px">Last 7 days and next 7 days</h2><div style="overflow-x:auto"><div class="ins-bars">${bars(past7, 'past')}<span class="ins-sep" aria-hidden="true"></span>${bars(next7, 'next')}</div></div><p class="muted" style="font-size:13px;margin:6px 0 0"><span class="ins-key past"></span> sold <span class="ins-key next"></span> expected</p></section>
+        <section class="card scroll"><h2 style="font-size:24px">Plates expected on ${esc(fmtDate(insDay))}</h2><p class="muted" style="margin:0 0 6px;font-size:14px">${esc(basisNote(fcT))}</p>
+          <table class="stack"><thead><tr><th>Dish</th><th class="r">Expected</th><th class="r">Range</th><th class="r">Last ${WD3(insDay)}</th></tr></thead><tbody>${plates.map(([m, v]) => `<tr><td>${esc(mname(m))}</td><td class="r num"><b>${v.q}</b></td><td class="r num">${v.lo}–${v.hi}</td><td class="r num">${v.last ?? '—'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No forecast yet.</td></tr>'}
+          ${drinks.length ? `<tr><td colspan="4"><b>Drinks</b></td></tr>` + drinks.map(([m, v]) => `<tr><td>${esc(mname(m))}</td><td class="r num"><b>${v.q}</b></td><td class="r num">${v.lo}–${v.hi}</td><td class="r num">${v.last ?? '—'}</td></tr>`).join('') : ''}</tbody></table></section>
+        ${F.checks.length ? `<section class="card scroll"><h2 style="font-size:24px">How good were the forecasts?</h2><table class="stack"><thead><tr><th>Day</th><th class="r">Expected</th><th class="r">Sold</th><th class="r">Off by</th></tr></thead><tbody>${F.checks.map(c => `<tr><td>${fmtDate(c.d)}</td><td class="r num">${money(c.expected)}</td><td class="r num">${money(c.actual)}</td><td class="r num">${Math.round(c.err * 100)}%</td></tr>`).join('')}</tbody></table></section>` : ''}</div>`,
+    prep: `<section class="card scroll"><h2 style="font-size:24px">What to prepare for ${esc(fmtDate(insDay))}</h2><p class="muted" style="margin:0 0 6px;font-size:14px">Expected plates plus ${C.buffer_pct}% extra, turned into stock using your recipes. ${esc(basisNote(fcT))}</p>
+      <table class="stack"><thead><tr><th>Stock item</th><th class="r">Needed</th><th class="r c-stock">In stock now</th><th class="c-stock">Status</th></tr></thead><tbody>${Object.entries(prepNeed).map(([id, q]) => ({ m: mat(+id), q, s2: stockBy[id] })).filter(x => x.m && x.q > 0).sort((a, b) => (b.m.kitchen_issue ? 1 : 0) - (a.m.kitchen_issue ? 1 : 0) || a.m.name.localeCompare(b.m.name)).map(x => { const have = Number(x.s2?.on_hand_now ?? 0), short = x.q - have;
+        return `<tr><td><b>${esc(x.m.name)}</b>${x.m.kitchen_issue ? ' <span class="pill">Take out of the fridge</span>' : ''}</td><td class="r num">${qtyText(x.m, x.q)} ${esc(ul(x.m.count_by))}${packText(x.m, x.q)}</td><td class="r num c-stock">${n2(have)}</td><td class="c-stock">${short > 0.001 ? `<span class="pill bad">Short ${qtyText(x.m, short)}</span>` : '<span class="pill good">Enough</span>'}</td></tr>`; }).join('') || '<tr><td colspan="4" class="muted">No forecast yet.</td></tr>'}</tbody></table>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn ghost" data-ins-share="prep">Send to the kitchen on WhatsApp</button></div></section>`,
+    stock: `<section class="card scroll"><h2 style="font-size:24px">When stock runs out</h2><p class="muted" style="margin:0 0 6px;font-size:14px">At the expected sales for the next 7 days. Order suggestions use "Order up to" where it is set, otherwise a week's use plus the low alert level.</p>
+      <table class="stack"><thead><tr><th>Stock item</th><th class="r c-stock">In stock</th><th class="r">Use a day</th><th>Runs out</th><th class="r">Suggest ordering</th></tr></thead><tbody>${runout.map(r => `<tr><td><b>${esc(r.name)}</b></td><td class="r num c-stock">${n2(r.have)} ${esc(ul(r.unit))}</td><td class="r num">${n2(Math.round(r.daily * 10) / 10)}</td><td>${r.date ? `<span class="pill ${r.days < 1 ? 'bad' : r.days <= C.runout_days ? 'warn' : ''}">${r.days < 1 ? 'Today' : esc(fmtDate(r.date))}</span>` : '—'}</td><td class="r num">${r.order > 0 ? qtyText(r.m, r.order) + ' ' + esc(ul(r.unit)) + packText(r.m, r.order) : '—'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No forecast yet.</td></tr>'}</tbody></table>
+      <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><a class="btn ghost" href="#suppliers">Make the orders in Suppliers</a></div></section>`,
+    warn: `<section class="card"><h2 style="font-size:24px">Needs a look</h2><p class="muted" style="margin:0 0 8px;font-size:14px">From the last 7 days. Change the limits in Admin > Settings > Forecast & warnings.</p>${W.length ? `<ul class="ins-warn">${W.map(w => `<li class="${w.lvl}"><span>${esc(w.t)}</span><a class="btn small ghost" href="${w.go}">Open</a></li>`).join('')}</ul>` : '<p style="margin:0"><span class="pill good">All clear</span> Nothing unusual found.</p>'}</section>`,
+    prices: `<section class="card scroll"><h2 style="font-size:24px">Price check</h2><p class="muted" style="margin:0 0 6px;font-size:14px">Cost per plate from recipes and average buying prices. Target profit on each plate: ${C.target_margin}% of the price. Suggested prices round up to the next 50 cents.</p>
+      <table class="stack"><thead><tr><th>Item</th><th class="r">Price</th><th class="r">Cost</th><th class="r">Profit</th><th class="r">Suggested</th><th></th></tr></thead><tbody>${dishes.map(x => `<tr><td>${esc(x.m.name)}</td><td class="r num">${money(x.pr)}</td><td class="r num">${money(x.cost)}</td><td class="r"><span class="pill ${x.mg < T ? (x.mg < T - 0.15 ? 'bad' : 'warn') : 'good'}">${Math.round(x.mg * 100)}%</span></td><td class="r num">${x.mg < T ? money(x.sug) : '—'}</td><td class="r">${x.mg < T && canDo('edit_menu') ? `<button class="btn small ghost" data-ins-price="${esc(x.m.id)}" data-p="${x.sug}">Use ${money(x.sug)}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Recipes and buying prices are needed first.</td></tr>'}</tbody></table></section>`,
+    summary: `<div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px"><div><label for="ins-rep">Report for</label><select id="ins-rep">${repDays.map(d => `<option value="${d}" ${d === rd ? 'selected' : ''}>${d === today() ? 'Today so far' : esc(fmtDate(d))}</option>`).join('')}</select></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-rep="pdf">Download PDF</button>${canShareFiles() ? '<button class="btn ghost" data-rep="share">Send PDF</button>' : ''}<button class="btn ghost" data-rep="print">Print</button></div></div>
+      <div class="sales-stats">${statRow(REP.boxes.map(b => stat(b.label, b.value, b.tone === 'bad' ? 'bad' : '')))}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;align-items:start">
+        <section class="card scroll"><h2 style="font-size:22px">Top sellers</h2><table class="ins-tight"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Takings</th></tr></thead><tbody>${REP.top.map(r => `<tr><td>${esc(r.name)}</td><td class="r num">${r.qty}</td><td class="r num">${money(r.rev)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No sales.</td></tr>'}</tbody></table></section>
+        <section class="card"><h2 style="font-size:22px">Needs a look (${W.length})</h2>${W.length ? `<ul class="ins-warn">${W.slice(0, 6).map(w => `<li class="${w.lvl}"><span>${esc(w.t)}</span></li>`).join('')}</ul>${W.length > 6 ? `<p class="muted" style="margin:8px 0 0;font-size:14px">And ${W.length - 6} more under Warnings.</p>` : ''}` : '<p style="margin:0"><span class="pill good">All clear</span></p>'}</section>
+        <section class="card scroll"><h2 style="font-size:22px">Plan for ${esc(REP.nextLong)}</h2><p class="muted" style="margin:0 0 6px;font-size:14px">Expect about ${money(REP.nextRev)}.</p><table class="ins-tight"><tbody>${REP.prep.map(p => `<tr><td><b>${esc(p.name)}</b>${p.take ? '<div class="muted" style="font-size:13px">Take out of the fridge</div>' : ''}</td><td class="r">${esc(p.qty)}${p.short ? `<div><span class="pill bad">Short ${esc(p.short)}</span></div>` : ''}</td></tr>`).join('') || '<tr><td class="muted">No forecast yet.</td></tr>'}</tbody></table></section></div>
+      <details class="card" style="margin-top:14px"><summary style="cursor:pointer;min-height:44px;display:flex;align-items:center"><b>Short text for WhatsApp</b></summary><div class="rcpt-prev" style="white-space:pre-wrap;font-family:inherit;font-size:15px;width:auto;margin:8px 0">${esc(summaryText)}</div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-ins-share="summary">Send text on WhatsApp</button><button class="btn ghost" data-ins-copy>Copy</button></div></details>` };
+  setView(title('Insights', cachedAt ? `No internet: showing figures saved ${new Date(cachedAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : 'Worked out from your own sales and stock. No internet AI.') + `
+    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:10px"><div><label for="ins-day">Plan for</label><input id="ins-day" type="date" min="${today()}" max="${addDays(today(), 13)}" value="${insDay}"></div>
+      <div class="row" style="gap:6px;flex-wrap:wrap" role="tablist">${secs.map(([k, l]) => `<button class="btn small ${insSec === k ? '' : 'ghost'}" role="tab" aria-selected="${insSec === k}" data-ins-sec="${k}">${l}</button>`).join('')}</div></div>
+    ${body[insSec]}`);
+  countUp(document.querySelector('.sales-stats') || document.createElement('div'));
+  $('ins-day').onchange = e => { if (e.target.value) { insDay = e.target.value; VIEWS.insights(); } };
+  if ($('ins-rep')) $('ins-rep').onchange = e => { insRep = e.target.value; VIEWS.insights(); };
+  $('view').onclick = async e => { const t = e.target, sc = t.closest('[data-ins-sec]'), sh = t.closest('[data-ins-share]'), pr = t.closest('[data-ins-price]');
+    if (sc) { insSec = sc.dataset.insSec; VIEWS.insights(); }
+    const rp = t.closest('[data-rep]');
+    if (rp) { const k = rp.dataset.rep; if (k === 'print') return browserPrint(reportHTML(REP));
+      rp.disabled = true; const was = rp.textContent; rp.textContent = 'Making the PDF…';
+      try { const pdf = await reportPdf(REP);
+        if (k === 'share') { const f = new File([pdf], repName, { type: 'application/pdf' }); if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: repName.replace('.pdf', '') }).catch(() => {}); else await saveFile(repName, pdf); }
+        else { await saveFile(repName, pdf); toast('PDF ready: ' + repName); } }
+      catch (err) { toast('No internet to make the PDF the first time. Opening a printable page instead: choose Save as PDF.'); browserPrint(reportHTML(REP)); }
+      finally { rp.disabled = false; rp.textContent = was; } return; }
+    if (t.closest('[data-ins-copy]')) { try { await navigator.clipboard.writeText(summaryText); toast('Copied'); } catch (err) { toast('Select the text and copy it'); } }
+    if (sh) { const txt = sh.dataset.insShare === 'summary' ? summaryText : `Prep for ${fmtDate(insDay)}:\n` + Object.entries(prepNeed).map(([id, q]) => ({ m: mat(+id), q })).filter(x => x.m && x.q > 0).map(x => `- ${x.m.name}: ${qtyText(x.m, x.q)} ${ul(x.m.count_by)}${x.m.kitchen_issue ? ' (take out)' : ''}`).join('\n');
+      window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank', 'noopener'); }
+    if (pr) { if (!confirmOnce(pr, 'Tap again to change the price')) return; try { await api.updateMenu(pr.dataset.insPrice, { price: +pr.dataset.p }); const mm = cache.menu.find(x => x.id === pr.dataset.insPrice); if (mm) mm.price = +pr.dataset.p; toast('Price changed. The till and website use it now.'); VIEWS.insights(); } catch (err) { toast('Not changed: ' + errMsg(err)); } } };
+};
 /* ---------- Orders board ---------- */
 VIEWS.orders = async () => {
   setView(title('Orders', 'Today · moves left to right', `<button class="btn ghost" id="o-refresh">Refresh</button>`) + loaderHTML());
@@ -2901,8 +3166,8 @@ VIEWS.menu = () => {
 
 /* ---------- Admin settings ---------- */
 let adminSec = 'switches';
-const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['printer','Receipts & printer'],['packaging','Takeaway packaging'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
-const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','printer','packaging','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['smart','Forecast & warnings'],['report','Daily report template'],['printer','Receipts & printer'],['packaging','Takeaway packaging'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','smart','report','printer','packaging','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
 const ADMIN_TITLES = { admin: ['What SOGO uses', 'Switch parts of SOGO on or off. Nothing recorded is deleted.'], settings: ['Settings', 'Business details, logo, hours, money, alerts, payroll and tax, lists and the month-end lock'], look: ['Customisation', 'Colours, style and the wording on every screen'], audit: ['Audit log & backup', 'Who changed what, and a copy of everything'] };
 VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.audit = () => VIEWS.admin();
 const SWITCHES = [
@@ -2985,7 +3250,7 @@ VIEWS.admin = async () => {
   }
   if (sec === 'printer') {
     const c = prnCfg(), R = rcptCfg(), sample = { id: 1047, business_date: today(), created_at: new Date().toISOString(), paid_at: new Date().toISOString(), channel: 'takeaway', table_label: '', status: 'paid', payment_method: 'cash', amount_tendered: 20, cashier: staff.id,
-      lines: cache.menu.filter(m => m.active !== false && !isPack(m.id)).slice(0, 2).map((m, i) => ({ menu_item_id: m.id, qty: i ? 1 : 2, unit_price: Number(m.price) })) };
+      lines: cache.menu.filter(m => m.active !== false && !isPack(m)).slice(0, 2).map((m, i) => ({ menu_item_id: m.id, qty: i ? 1 : 2, unit_price: Number(m.price) })) };
     sample.total = sample.lines.reduce((a, l) => a + l.qty * l.unit_price, 0); sample.amount_due = sample.total; sample.amount_tendered = Math.ceil(sample.total / 5) * 5 + (sample.total % 5 === 0 ? 5 : 0);
     const prev = () => receiptPreview(receiptModel(sample));
     box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;align-items:start">
@@ -3065,6 +3330,53 @@ VIEWS.admin = async () => {
     $('f-till').onsubmit = e => { e.preventDefault(); const pm = [...document.querySelectorAll('[data-pm]:checked')].map(i => i.dataset.pm), ot = [...document.querySelectorAll('[data-ot]:checked')].map(i => i.dataset.ot);
       if (!pm.length) return toast('Keep at least one way to pay'); if (!ot.length) return toast('Keep at least one kind of order');
       save({ 'till.payment_methods': pm, 'till.order_types': ot, 'money.zig_rate': Math.max(0, parseFloat($('t-zig').value) || 0), 'money.cash_gap_tolerance': Math.max(0, parseFloat($('t-tol').value) || 0) }); };
+  }
+  if (sec === 'report') {
+    let T = repCfg();
+    const draw = () => box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px;align-items:start">
+      <form class="card grid" id="f-rep"><h2 style="font-size:24px">Daily report PDF</h2><p class="muted" style="margin:0;font-size:14px">How the PDF from Insights > Daily summary looks. Changes apply to every till.</p>
+        <div><label for="rp-title">Title</label><input id="rp-title" maxlength="40" value="${esc(T.title)}"></div>
+        <div class="grid two-up"><div><label for="rp-color">Main colour</label><input id="rp-color" type="color" value="${esc(T.color)}" style="min-height:48px;padding:4px"></div><div><label for="rp-topn">Top sellers to list</label><input id="rp-topn" type="number" min="3" max="12" value="${T.top_n}"></div></div>
+        <div><label for="rp-warnn">Warnings to list</label><input id="rp-warnn" type="number" min="3" max="15" value="${T.warn_n}"></div>
+        <fieldset style="border:0;padding:0;margin:0;display:grid;gap:2px"><legend style="font-weight:700;margin-bottom:4px">Show on the report</legend>${REP_SECTIONS.map(([k, l]) => `<label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" data-rp-sec="${k}" ${T.sections[k] !== false ? 'checked' : ''} style="width:22px;min-height:22px">${l}</label>`).join('')}
+          <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="rp-logo" ${T.logo ? 'checked' : ''} style="width:22px;min-height:22px">Show the logo in the header (when there is no letterhead)</label></fieldset>
+        <div><label for="rp-foot">Note at the bottom (optional)</label><input id="rp-foot" maxlength="140" value="${esc(T.footer)}" placeholder="Made by the till from your own figures"></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn">Save template</button><button type="button" class="btn ghost" id="rp-prev">Preview PDF</button></div></form>
+      <section class="card grid"><h2 style="font-size:24px">Letterhead</h2><p class="muted" style="margin:0;font-size:14px">Upload your letterhead (the top strip of your company paper) as a picture, PNG or JPG. It goes across the top of the report instead of the coloured band. Upload again any time to replace it.</p>
+        ${T.letterhead ? `<img src="${esc(T.letterhead)}" alt="Current letterhead" style="max-width:100%;max-height:160px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:#fff">` : '<p style="margin:0"><span class="pill">No letterhead: using the coloured band</span></p>'}
+        <label class="btn ghost" style="cursor:pointer;justify-self:start">${T.letterhead ? 'Replace letterhead' : 'Upload letterhead'}<input type="file" id="rp-lh" accept="image/png,image/jpeg,image/webp" class="hidden"></label>
+        ${T.letterhead ? '<button type="button" class="btn ghost" id="rp-lh-rm" style="justify-self:start">Remove letterhead</button>' : ''}
+        <hr style="border:0;border-top:1px solid var(--line);margin:6px 0">
+        <h2 style="font-size:20px">Template file</h2><p class="muted" style="margin:0;font-size:14px">Keep a copy of these settings, or upload one saved earlier.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn ghost" id="rp-dl">Download template</button><label class="btn ghost" style="cursor:pointer">Upload template<input type="file" id="rp-up" accept=".json,application/json" class="hidden"></label><button type="button" class="btn ghost" id="rp-reset">Back to standard</button></div></section></div>`);
+    const read = () => { const sec = {}; document.querySelectorAll('[data-rp-sec]').forEach(c => { sec[c.dataset.rpSec] = c.checked; });
+      return { ...T, title: $('rp-title').value.trim() || 'Daily report', color: $('rp-color').value, top_n: Math.min(12, Math.max(3, parseInt($('rp-topn').value, 10) || 7)), warn_n: Math.min(15, Math.max(3, parseInt($('rp-warnn').value, 10) || 9)), logo: $('rp-logo').checked, footer: $('rp-foot').value.trim(), sections: sec }; };
+    const store = async (nt, msg) => { await save({ 'report.template': nt }, msg); T = repCfg(); draw(); wire(); };
+    const wire = () => {
+      $('f-rep').onsubmit = e => { e.preventDefault(); const nt = read(); if (!Object.values(nt.sections).some(Boolean)) return toast('Tick at least one part to show'); store(nt, 'Report template saved'); };
+      $('rp-prev').onclick = async e => { const b = e.currentTarget; b.disabled = true; try { const pdf = await reportPdf(SAMPLE_REP(), read()); await saveFile('Report template preview.pdf', pdf); } catch (err) { browserPrint(reportHTML(SAMPLE_REP(), read())); } finally { b.disabled = false; } };
+      $('rp-lh').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 8e6) return toast('That picture is too big. Use one under 8 MB.');
+        try { const im = await new Promise((ok, no) => { const x = new Image(); x.onload = () => ok(x); x.onerror = () => no(new Error('Could not read that picture')); x.src = URL.createObjectURL(f); });
+          const sc = Math.min(1, 2000 / im.width), c = document.createElement('canvas'); c.width = Math.round(im.width * sc); c.height = Math.round(im.height * sc); const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+          const jpg = f.type === 'image/jpeg', blob = await new Promise(ok => c.toBlob(ok, jpg ? 'image/jpeg' : 'image/png', 0.9)); if (blob.size > 3e6) return toast('Still too big after shrinking. Crop it to just the top strip.');
+          toast('Uploading…'); const url = await api.uploadBrand(blob, 'letterhead'); await store({ ...read(), letterhead: url }, 'Letterhead saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+      if ($('rp-lh-rm')) $('rp-lh-rm').onclick = e => { if (!confirmOnce(e.currentTarget, 'Tap again to remove')) return; store({ ...read(), letterhead: '' }, 'Letterhead removed'); };
+      $('rp-dl').onclick = () => saveFile('SOGO report template.json', new Blob([JSON.stringify({ sogo_report_template: 1, ...read() }, null, 2)], { type: 'application/json' }));
+      $('rp-up').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const j = JSON.parse(await f.text()); if (!j || j.sogo_report_template !== 1) throw new Error('This is not a SOGO report template file');
+          const nt = { ...REP_DEFAULT, title: String(j.title || REP_DEFAULT.title).slice(0, 40), color: /^#[0-9a-f]{6}$/i.test(j.color) ? j.color : REP_DEFAULT.color, top_n: Math.min(12, Math.max(3, +j.top_n || 7)), warn_n: Math.min(15, Math.max(3, +j.warn_n || 9)), logo: j.logo !== false, footer: String(j.footer || '').slice(0, 140),
+            letterhead: typeof j.letterhead === 'string' && /^https:\/\/[^\s"'<>]+$/.test(j.letterhead) ? j.letterhead : T.letterhead, sections: Object.fromEntries(REP_SECTIONS.map(([k]) => [k, (j.sections || {})[k] !== false])) };
+          store(nt, 'Template uploaded and saved'); } catch (err) { toast('Not uploaded: ' + errMsg(err)); } e.target.value = ''; };
+      $('rp-reset').onclick = e => { if (!confirmOnce(e.currentTarget, 'Tap again to reset')) return; store({ ...REP_DEFAULT }, 'Back to the standard template'); }; };
+    draw(); wire(); $('view').onchange = null; $('view').onclick = e => adminNav(e); return;
+  }
+  if (sec === 'smart') {
+    const C = smartCfg(), f = (k, l, h, min, max) => `<div><label for="sm-${k}">${l}</label><input id="sm-${k}" type="number" min="${min}" max="${max}" step="1" value="${C[k]}">${h ? `<p class="muted" style="margin:4px 0 0;font-size:13px">${h}</p>` : ''}</div>`;
+    box(`<form class="card grid" id="f-smart" style="max-width:600px"><p class="muted" style="margin:0;font-size:14px">These set how the Insights screen forecasts and when it warns you.</p>
+      ${f('weeks', 'Weeks of history to learn from', 'Same weekday in each of these weeks. 4 to 12.', 2, 12)}${f('buffer_pct', 'Extra to prepare (%)', 'Added on top of the expected plates so you do not run out.', 0, 100)}
+      ${f('target_margin', 'Target profit on each plate (%)', 'Price check flags items below this.', 10, 90)}${f('runout_days', 'Warn when stock runs out within (days)', '', 1, 14)}
+      ${f('late_hour', 'Warn about voids after this hour (0 to 23)', '', 0, 23)}${f('unexplained_pct', 'Warn when more stock is used than sales explain, by more than (%)', 'Meat is always flagged.', 1, 100)}
+      ${f('loss_pct', 'Warn when waste and breakages pass this share of a day&#39;s sales (%)', '', 1, 50)}<button class="btn">Save</button></form>`);
+    $('f-smart').onsubmit = e => { e.preventDefault(); const v = {}; for (const k of ['weeks','buffer_pct','target_margin','runout_days','late_hour','unexplained_pct','loss_pct']) { const n = parseInt($('sm-' + k).value, 10), el = $('sm-' + k); if (!(n >= +el.min && n <= +el.max)) return toast('Check: ' + el.labels[0].textContent); v[k] = n; } save({ 'insights.config': v }, 'Forecast settings saved'); };
   }
   if (sec === 'alerts') {
     box(`<form class="card grid" id="f-alerts" style="max-width:560px">

@@ -74,6 +74,56 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   @supports (animation-timeline:scroll()){html.motion .scroll-bar{display:block;position:fixed;top:0;left:0;right:0;height:3px;z-index:60;background:linear-gradient(90deg,#E3120B,#F57C1F);transform-origin:0 50%;transform:scaleX(0);animation:sogo-grow linear both;animation-timeline:scroll(root);pointer-events:none}
     @keyframes sogo-grow{to{transform:scaleX(1)}}}
 }
+
+/* v2: phone, tablet and access fixes */
+.skip-link{position:absolute;left:8px;top:-60px;z-index:100;background:#17191E;color:#fff;padding:12px 16px;border-radius:12px;font-weight:700;text-decoration:none}.skip-link:focus{top:8px}
+@media (min-width:768px) and (max-width:1023.98px){.hero-grid{grid-template-columns:repeat(12,minmax(0,1fr))}.hero-text{grid-column:span 7/span 7}.hero-pic{display:block!important;grid-column:span 5/span 5}.hero-pic #hero-parallax-wrap{width:100%}#hero-title{font-size:56px}.hero-pic [data-action=hero-prev],.hero-pic [data-action=hero-next],.hero-pic #hero-caption-sub{display:none!important}.hero-pic #hero-caption-name{font-size:22px;padding:0 18px}}
+.enamel-price-pill{color:#9E0C06!important}
+.enamel-card .text-xs,#specials .text-xs{font-size:13px}
+#menu-filters,#bar-filters,#specials-strip{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+@media (min-width:1024px){#menu-filters,#bar-filters,#specials-strip{-webkit-mask-image:none;mask-image:none}}
+@media (max-width:639.98px){.enamel-card h3,#bar-grid h3{font-size:23px!important}}
+#mob-order-bar{position:fixed;left:10px;right:10px;bottom:calc(66px + env(safe-area-inset-bottom,0px));z-index:41;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:0 16px;border-radius:999px;border:0;background:#17191E;color:#fff;font-weight:800;font-size:15px;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+#mob-order-bar[hidden]{display:none}#mob-order-bar .mob-n{display:inline-grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:99px;background:#F57C1F;color:#17191E;margin-right:6px}#mob-order-bar .mob-r{color:#FFD7A8}
+@media (min-width:768px){#mob-order-bar{display:none!important}}
+body.has-order main{padding-bottom:64px}
+@media (max-width:479.98px){.hero-text .grid > a,.hero-text .grid > button{padding-left:10px!important;padding-right:10px!important;font-size:14px!important}.hero-text .grid > button svg{display:none}}
+
+/* Premium touches: transform/opacity only, off with reduced motion or the admin switch */
+section[id],#top{scroll-margin-top:84px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}
+.enamel-header{transition:box-shadow .25s ease,background-color .25s ease}
+.enamel-header.scrolled{box-shadow:0 6px 18px rgba(23,25,30,.12);background-color:rgba(255,255,255,.94);-webkit-backdrop-filter:saturate(1.4) blur(8px);backdrop-filter:saturate(1.4) blur(8px)}
+nav[aria-label="Main navigation"]{position:relative}
+nav[aria-label="Main navigation"] a[aria-current="true"]{color:#C40C05}
+#nav-ink{position:absolute;left:0;bottom:-2px;height:3px;width:10px;border-radius:3px;background:#E3120B;opacity:0;transform-origin:0 50%;pointer-events:none}
+nav[aria-label="Mobile quick actions"] a[aria-current="true"]{color:#C40C05}
+nav[aria-label="Mobile quick actions"] a[aria-current="true"] svg{transform:translateY(-1px)}
+.btn-added{background:#1F7A3A!important;color:#fff!important}
+@media (prefers-reduced-motion:no-preference){
+  html.motion #nav-ink{transition:transform .35s cubic-bezier(.2,.7,.2,1),width .35s cubic-bezier(.2,.7,.2,1),opacity .2s}
+  html.motion nav[aria-label="Mobile quick actions"] svg{transition:transform .2s ease}
+  @media (hover:hover){
+    html.motion .enamel-card,html.motion #bar-grid > article{transition:transform .25s cubic-bezier(.2,.7,.2,1),box-shadow .25s ease}
+    html.motion .enamel-card:hover,html.motion #bar-grid > article:hover{transform:translateY(-4px);box-shadow:0 14px 28px rgba(23,25,30,.14)}
+    html.motion .shine{position:relative;overflow:hidden}
+    html.motion .shine::after{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:translateX(-120%);pointer-events:none}
+    html.motion .shine:hover::after{transform:translateX(260%);transition:transform .7s ease}
+  }
+  html.motion #cart-drawer:not(.hidden) > div{animation:sogo-fade .25s ease both}
+  html.motion #cart-drawer:not(.hidden) aside{animation:sogo-slide .32s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes sogo-fade{from{opacity:0}}@keyframes sogo-slide{from{transform:translateX(100%)}}
+  html.motion #mob-order-bar:not([hidden]){animation:sogo-rise .35s cubic-bezier(.2,.7,.2,1) both}@keyframes sogo-rise{from{opacity:0;transform:translateY(24px)}}
+  html.motion .btn-added{animation:sogo-pop .4s ease}
+  html.motion .dish-details summary::after{transition:transform .25s ease;display:inline-block}
+  html.motion .dish-details[open] summary::after{transform:rotate(180deg)}
+  @supports (interpolate-size:allow-keywords){
+    html.motion{interpolate-size:allow-keywords}
+    html.motion .dish-details::details-content{height:0;overflow:hidden;transition:height .3s ease,content-visibility .3s allow-discrete}
+    html.motion .dish-details[open]::details-content{height:auto}
+  }
+  html.motion [data-action=food-cat],html.motion [data-action=bar-cat]{transition:background-color .2s,color .2s,border-color .2s,transform .12s}
+}
 </style>
 
   <style>
@@ -127,17 +177,18 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   <div id="scroll-progress" aria-hidden="true"></div>
 
   <div class="scroll-bar" aria-hidden="true"></div>
+  <a href="#menu" class="skip-link">Skip to the menu</a>
   <header class="sticky top-0 z-40 enamel-header">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <a href="#top" class="flex items-center gap-2.5 min-w-0 shrink-0">
-        <img src="logo.png" data-logo alt="SOGO logo" width="40" height="52" style="height:58px;width:auto;max-width:140px;object-fit:contain;flex:none" />
+        <img src="logo-sm.png" data-logo alt="SOGO logo" width="44" height="58" fetchpriority="high" style="height:58px;width:auto;max-width:140px;object-fit:contain;flex:none" />
         <span class="min-w-0 leading-none">
           <span class="block font-display font-black text-[28px] text-terracotta whitespace-nowrap">SOGO</span>
           <span class="block text-[13px] font-semibold text-espresso/75 whitespace-nowrap mt-0.5">Sadza on the Go</span>
         </span>
       </a>
 
-      <nav class="hidden md:flex items-center gap-1 text-sm font-semibold text-espresso/85" aria-label="Main navigation">
+      <nav class="hidden md:flex items-center gap-1 text-sm font-semibold text-espresso/85" aria-label="Main navigation"><span id="nav-ink" aria-hidden="true"></span>
         <a href="#specials" class="px-3.5 py-2 rounded-full hover:bg-sand hover:text-terracotta transition whitespace-nowrap">On Today</a>
         <a href="#menu" class="px-3.5 py-2 rounded-full hover:bg-sand hover:text-terracotta transition whitespace-nowrap">Menu</a>
         <a href="#bar" class="px-3.5 py-2 rounded-full hover:bg-sand hover:text-terracotta transition whitespace-nowrap">Bar &amp; Cooler</a>
@@ -160,8 +211,8 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
     <!-- Compact Enamel Hero: keeps today's plates & order button above the fold on 360px phones -->
     <section class="relative bg-white border-b border-espresso/10">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-5 md:pt-8 md:pb-10">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
-          <div class="lg:col-span-7 min-w-0">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center hero-grid">
+          <div class="lg:col-span-7 min-w-0 hero-text">
             <span class="inline-flex items-center gap-2 text-sm font-bold text-terracottaDark mb-1.5">
               <span class="h-2.5 w-2.5 rounded-full bg-amberGold shrink-0" id="open-dot"></span>
               <span id="hero-tag">Eastlea, Harare · open daily 10:00 to 21:30</span>
@@ -171,14 +222,14 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
               Beef stew, <strong>mazondo</strong>, <strong>maguru nematumbu</strong> and flame-grilled chicken, cooked fresh every day. Order ahead on WhatsApp and skip the wait.
             </p>
             <div class="mt-4 grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
-              <a href="#menu" class="inline-flex items-center justify-center rounded-full bg-terracotta px-5 min-h-[48px] text-sm font-bold text-white hover:bg-terracottaDark transition whitespace-nowrap">View Menu</a>
-              <button type="button" data-action="open-cart" class="inline-flex items-center justify-center gap-2 rounded-full bg-amberGold border-2 border-terracotta px-5 min-h-[48px] text-sm font-extrabold text-espresso hover:bg-bone transition whitespace-nowrap">Order on WhatsApp</button>
+              <a href="#menu" class="shine inline-flex items-center justify-center rounded-full bg-terracotta px-5 min-h-[48px] text-[15px] font-bold text-white hover:bg-terracottaDark transition whitespace-nowrap">See menu &amp; order</a>
+              <button type="button" data-action="open-cart" class="inline-flex items-center justify-center gap-2 rounded-full bg-amberGold border-2 border-terracotta px-5 min-h-[48px] text-[15px] font-extrabold text-espresso hover:bg-bone transition whitespace-nowrap"><svg class="w-5 h-5 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z"/></svg>Order on WhatsApp</button>
             </div>
             <p class="mt-3 text-sm font-medium text-espresso/70">We take USD, ZiG, EcoCash and Swipe.</p>
           </div>
 
           <!-- Desktop-only enamel plate slideshow so mobile users get straight to today's plates without scrolling or extra data -->
-          <div class="hidden lg:block lg:col-span-5 min-w-0">
+          <div class="hidden lg:block lg:col-span-5 min-w-0 hero-pic">
             <div id="hero-parallax-wrap" class="relative mx-auto w-[88%] max-w-[440px] aspect-square rounded-full overflow-hidden ring-[10px] shadow-warmLg bg-cobaltDeep">
               <div id="hero-slides-container" class="relative w-full h-full"></div>
               <div class="absolute inset-x-0 bottom-0 h-1/2 hero-scrim pointer-events-none"></div>
@@ -284,7 +335,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
             </span>
             <div class="min-w-0">
               <div class="font-display font-extrabold text-2xl leading-none" id="map-label">SOGO, Eastlea</div>
-              <a data-maps href="https://maps.google.com/?q=Sadza+on+the+Go%2C+Eastlea%2C+Harare%2C+Zimbabwe" target="_blank" rel="noopener noreferrer" class="text-sm font-bold text-terracotta underline underline-offset-2 inline-block py-1">Open in Google Maps</a>
+              <a data-maps href="https://maps.google.com/?q=Sadza+on+the+Go%2C+Eastlea%2C+Harare%2C+Zimbabwe" target="_blank" rel="noopener noreferrer" class="text-sm font-bold text-terracotta underline underline-offset-2 inline-flex items-center min-h-[44px]">Open in Google Maps</a>
             </div>
           </div>
         </div>
@@ -295,7 +346,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   <footer class="bg-cobaltDeep text-bone/90 py-8 px-4 border-t-4" style="border-top:4px solid #F57C1F">
     <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm">
       <div class="text-center sm:text-left">
-        <span style="display:inline-block;background:#fff;border-radius:16px;padding:6px 10px;margin-bottom:6px"><img src="logo.png" data-logo alt="SOGO, Sadza on the Go" style="height:84px;width:auto;max-width:220px;object-fit:contain" /></span><p class="text-bone/85 mt-1">Sadza on the Go</p>
+        <span style="display:inline-block;background:#fff;border-radius:16px;padding:6px 10px;margin-bottom:6px"><img src="logo-sm.png" data-logo alt="SOGO, Sadza on the Go" loading="lazy" width="64" height="84" style="height:84px;width:auto;max-width:220px;object-fit:contain" /></span><p class="text-bone/85 mt-1">Sadza on the Go</p>
         <p class="text-bone/75" id="footer-address"><span data-fill="address"></span>, Eastlea, Harare</p>
         <div class="social-row" data-social hidden></div>
       </div>
@@ -310,7 +361,8 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
   </footer>
 
   <!-- Sticky Mobile Quick Bar -->
-  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t-2 border-terracotta px-2 py-1.5 flex items-center justify-around text-xs font-bold" aria-label="Mobile quick actions">
+  <button type="button" id="mob-order-bar" data-action="open-cart" class="md:hidden" hidden><span class="mob-l"><span class="mob-n" id="mob-order-n">0</span> in your order</span><span class="mob-r">View order · <b id="mob-order-total">$0.00</b> →</span></button>
+  <nav class="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t-2 border-terracotta px-2 py-1.5 flex items-center justify-around text-[13px] font-bold" aria-label="Mobile quick actions">
     <a href="#menu" class="flex flex-col items-center gap-0.5 text-espresso hover:text-terracotta whitespace-nowrap min-w-[56px] min-h-[48px] justify-center">
       <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18M3 6h18M3 18h18"/></svg><span>Menu</span>
     </a>
@@ -546,12 +598,13 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
     function applySettings() {
       const g = k => SITE[k];
       const lu = g('business.logo_url'), okL = typeof lu === 'string' && lu.startsWith(SUPABASE_URL + '/storage/v1/object/public/brand/');
-      document.querySelectorAll('img[data-logo]').forEach(i => { const want = okL ? lu : 'logo.png'; if (i.getAttribute('src') !== want) i.src = want; });
+      document.querySelectorAll('img[data-logo]').forEach(i => { const want = okL ? lu : 'logo-sm.png'; if (i.getAttribute('src') !== want) i.src = want; });
       document.querySelectorAll('link[data-logo-icon]').forEach(l => { l.href = okL ? lu : (l.rel === 'icon' ? 'favicon-64.png' : 'apple-touch-icon.png'); });
       WHATSAPP_NUMBER = waDigits(g('business.whatsapp')); PHONE_DISPLAY = String(g('business.phone') || g('business.whatsapp') || ''); STREET_ADDRESS = String(g('business.address') || '');
       const area = String(g('business.area') || 'Eastlea, Harare');
-      document.querySelectorAll('[data-fill="phone"]').forEach(el => { el.textContent = PHONE_DISPLAY || 'Phone number to be added'; });
-      $('visit-address').textContent = [STREET_ADDRESS || 'Street address to be added', area, 'Zimbabwe'].join(', ');
+      document.querySelectorAll('[data-fill="phone"]').forEach(el => { el.textContent = PHONE_DISPLAY || ''; const row = el.closest('dl > div'); if (row) row.hidden = !PHONE_DISPLAY; });
+      { const cl = $('call-link'); if (cl) cl.style.display = PHONE_DISPLAY ? '' : 'none'; }
+      $('visit-address').textContent = [STREET_ADDRESS, area, 'Zimbabwe'].filter(Boolean).join(', ');
       $('footer-address').textContent = [STREET_ADDRESS, area].filter(Boolean).join(', ');
       $('visit-title').textContent = `Find us in ${area.split(',')[0]}`;
       $('map-label').textContent = `${g('business.short_name') || 'SOGO'}, ${area.split(',')[0]}`;
@@ -845,6 +898,7 @@ ${o.pieces}
     }
 
     /* ---------- Filters, menu & bar ---------- */
+    const chipIntoView = id => { const b = document.querySelector(`#${id} [aria-pressed="true"]`); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
     function renderFilters() {
       $('menu-filters').innerHTML = FOOD_CATEGORIES.map(cat => `
         <button type="button" data-action="food-cat" data-cat="${esc(cat)}" aria-pressed="${activeFoodCat === cat}" class="shrink-0 inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-bold transition whitespace-nowrap min-h-[44px] border-2 ${activeFoodCat === cat ? 'bg-terracotta border-terracotta text-white' : 'bg-white border-terracotta/40 text-espresso hover:border-terracotta hover:text-terracotta'}">
@@ -927,7 +981,7 @@ ${o.pieces}
               <p class="text-[15px] text-bone/85 mt-1.5 leading-snug">${esc(item.description)}</p>
               ${item.status !== 'Available' ? `<span class="inline-block mt-2 rounded-full px-2.5 py-0.5 text-xs font-extrabold uppercase ${isSoldOut ? 'bg-chilli text-white' : 'bg-amberGold text-espresso'}">${esc(item.status)}</span>` : ''}
             </div>
-            <button type="button" data-action="add" data-id="${esc(item.id)}" ${isSoldOut ? 'disabled' : ''} class="mt-3.5 w-full min-h-[48px] py-2.5 rounded-full text-sm font-extrabold transition whitespace-nowrap ${isSoldOut ? 'bg-white/10 text-bone/50 cursor-not-allowed' : 'bg-amberGold text-espresso hover:bg-bone'}">${isSoldOut ? 'Sold Out' : 'Add Drink'}</button>
+            <button type="button" data-action="add" data-id="${esc(item.id)}" ${isSoldOut ? 'disabled' : ''} class="mt-3.5 w-full min-h-[48px] py-2.5 rounded-full text-sm font-extrabold transition whitespace-nowrap ${isSoldOut ? 'bg-white/10 text-bone/50 cursor-not-allowed' : 'bg-amberGold text-espresso hover:bg-bone'}">${isSoldOut ? 'Sold Out' : (priceStr ? 'Add · ' + priceStr : 'Add to order')}</button>
           </article>`;
       }).join('');
     }
@@ -935,12 +989,29 @@ ${o.pieces}
 
     /* ---------- Cart ---------- */
     { const _m = renderMenu, _b = renderBar; renderMenu = function () { _m.apply(this, arguments); revealScan(); }; renderBar = function () { _b.apply(this, arguments); revealScan(); }; }
+
+    /* ---------- Premium touches: header shadow, section tracking, added state ---------- */
+    (function () {
+      const header = document.querySelector('.enamel-header'), hero = document.querySelector('main > section');
+      if ('IntersectionObserver' in window && header && hero) new IntersectionObserver(([e]) => header.classList.toggle('scrolled', !e.isIntersecting), { rootMargin: '-80px 0px 0px 0px' }).observe(hero);
+      const ink = $('nav-ink'), links = [...document.querySelectorAll('nav[aria-label="Main navigation"] a[href^="#"], nav[aria-label="Mobile quick actions"] a[href^="#"]')];
+      const moveInk = () => { const a = document.querySelector('nav[aria-label="Main navigation"] a[aria-current="true"]'); if (!ink) return; if (!a) { ink.style.opacity = 0; return; }
+        const nav = a.parentElement.getBoundingClientRect(), r = a.getBoundingClientRect(); ink.style.width = (r.width - 24) + 'px'; ink.style.transform = `translateX(${r.left - nav.left + 12}px)`; ink.style.opacity = 1; };
+      const setCurrent = id => { links.forEach(a => { const on = a.getAttribute('href') === '#' + id; if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }); moveInk(); };
+      if ('IntersectionObserver' in window) { const io = new IntersectionObserver(es => { const vis = es.filter(e => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]; if (vis) setCurrent(vis.target.id); }, { rootMargin: '-40% 0px -55% 0px' });
+        ['specials', 'menu', 'bar', 'visit'].forEach(id => { const el = $(id); if (el) io.observe(el); });
+        const top = new IntersectionObserver(([e]) => { if (e.isIntersecting) setCurrent(''); }, { rootMargin: '0px 0px -70% 0px' }); if (hero) top.observe(hero); }
+      addEventListener('resize', () => requestAnimationFrame(moveInk), { passive: true });
+    })();
+    function markAdded(id) {
+      document.querySelectorAll(`[data-action="add"][data-id="${CSS.escape(id)}"]`).forEach(b => { if (!b.dataset.label) b.dataset.label = b.innerHTML; b.classList.add('btn-added'); b.innerHTML = '✓ Added'; clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('btn-added'); b.innerHTML = b.dataset.label; delete b.dataset.label; }, 1300); });
+    }
     function addToCart(id) {
       const item = items.find(i => i.id === id);
       if (!item || item.status === 'Sold Out') return;
       const existing = cart.find(c => c.id === id);
       if (existing) existing.qty += 1; else cart.push({ id: item.id, name: item.name, price: item.price, qty: 1 });
-      setTimeout(popBadge, 0);
+      setTimeout(popBadge, 0); markAdded(id);
       updateCartUI();
       toast(`${item.name} added to your order`);
     }
@@ -968,6 +1039,7 @@ ${o.pieces}
       const total = cart.reduce((s, i) => s + i.qty * i.price, 0);
       $('cart-badge').textContent = count;
       $('mobile-cart-count').textContent = count;
+      { const bar = $('mob-order-bar'); if (bar) { const on = count > 0 && !document.body.classList.contains('no-ordering'); bar.hidden = !on; document.body.classList.toggle('has-order', on); $('mob-order-n').textContent = count; $('mob-order-total').textContent = formatPrice(total); } }
       $('cart-total').textContent = formatPrice(total);
       document.querySelectorAll('.order-mode-btn').forEach(b => {
         const on = b.dataset.mode === orderMode;
@@ -1236,8 +1308,8 @@ ${o.pieces}
         case 'hero-prev': goToHero(heroIndex - 1); break;
         case 'hero-next': goToHero(heroIndex + 1); break;
         case 'hero-go': goToHero(Number(el.dataset.idx)); break;
-        case 'food-cat': activeFoodCat = cat; renderFilters(); renderMenu(); break;
-        case 'bar-cat': activeBarCat = cat; renderFilters(); renderBar(); break;
+        case 'food-cat': activeFoodCat = cat; renderFilters(); renderMenu(); chipIntoView('menu-filters'); break;
+        case 'bar-cat': activeBarCat = cat; renderFilters(); renderBar(); chipIntoView('bar-filters'); break;
         case 'add': addToCart(id); break;
         case 'qty': changeQty(id, Number(el.dataset.delta)); break;
         case 'edit': editAdminItem(id); break;
