@@ -1028,13 +1028,33 @@ function recField(f, v, i) {
   if (f.type === 'date') return `<div>${lab}<input id="${id}" data-rk="${i}" type="date" value="${esc(v || '')}" ${f.max ? `max="${f.max}"` : ''}${req}></div>`;
   return `<div>${lab}<input id="${id}" data-rk="${i}" maxlength="${f.max || 200}" value="${esc(v ?? '')}" placeholder="${esc(f.placeholder || '')}"${req}></div>`;
 }
+/* Stock item details: one Edit for Items, Stock and Menu & recipes */
+const STOCK_GROUPS = [['meat','Meat (fridge)'],['starch','Starch & store room'],['veg','Vegetables'],['drink','Drinks'],['packaging','Takeaway packaging'],['other','Other']];
+const YESNO = [['true','Yes'],['false','No']];
+REC.stockitem = { editPerm: 'edit_menu', title: m => 'Change ' + m.name,
+  note: 'Changing "Counted in" does not convert stock already recorded. Count the item again straight after.',
+  get rows() { return recRows(cache.materials); },
+  fields: m => [{ k: 'name', label: 'Name', type: 'text', max: 80, required: true }, { k: 'category', label: 'Group', type: 'select', options: STOCK_GROUPS },
+    { k: 'count_by', label: 'Counted in', type: 'select', options: Object.entries(UNIT) }, { k: 'pack_name', label: 'Arrives as (box, crate, bird, bag)', type: 'text', max: 20, placeholder: 'Leave empty for single units' },
+    { k: 'per_pack', label: 'How many in one', type: 'number', min: 0.001, step: 'any' }, { k: 'kitchen_issue', label: 'Goes to the kitchen from the fridge', type: 'select', bool: true, options: YESNO },
+    { k: 'low_stock_level', label: 'Low alert at', type: 'number', step: 'any' }, { k: 'reorder_to', label: 'Order up to', type: 'number', min: 0.001, step: 'any' },
+    { k: 'preferred_supplier_id', label: 'Usual supplier', type: 'select', num: true, blank: 'Last one used', options: cache.suppliers.filter(x => x.active !== false || x.id === m.preferred_supplier_id).map(x => [x.id, x.name]) },
+    { k: 'container', label: 'Container (drinks)', type: 'select', options: Object.entries(CONTAINER) }, { k: 'empty_deposit', label: 'Deposit per empty ($, returnable only)', type: 'number' },
+    { k: 'active', label: 'In use', type: 'select', bool: true, options: YESNO }],
+  check: (p, m) => { if (p.name.length < 2) return 'Fill in the name'; if (cache.materials.some(x => x.id !== m.id && x.name.toLowerCase() === p.name.toLowerCase())) return 'Another stock item already has that name';
+    if (p.pack_name && !p.per_pack) return 'Say how many are in one ' + p.pack_name; if (p.per_pack && !p.pack_name) p.pack_name = 'pack';
+    if (p.container !== 'returnable') p.empty_deposit = 0; else p.empty_deposit = p.empty_deposit || 0;
+    if (p.active === false && cache.recipes.some(r => r.raw_material_id === m.id && cache.menu.find(x => x.id === r.menu_item_id)?.active !== false)) return 'It is still in a dish or drink recipe. Take it out of the recipe first.';
+    return ''; },
+  save: async (id, p) => { const patch = { ...p, unit: ({ g: 'kg', piece: 'each', portion: 'each' })[p.count_by] || p.count_by }; await api.updateMaterial(+id, patch); Object.assign(cache.materials.find(x => x.id === +id) || {}, patch, { is_returnable_bottle: patch.container === 'returnable' }); },
+  after: () => route() };
 function recClose() { const d = $('rec-dlg'); if (d) d.remove(); document.removeEventListener('keydown', recKey); }
 function recKey(e) { if (e.key === 'Escape') recClose(); }
 function recEdit(kind, id) {
   const k = REC[kind], row = k?.rows?.get(String(id)); if (!row) return toast('Not found. Refresh the page.');
   recClose(); const fs = k.fields(row);
   const box = document.createElement('div'); box.id = 'rec-dlg'; box.className = 'rec-dlg';
-  box.innerHTML = `<form class="card grid" role="dialog" aria-modal="true" aria-labelledby="rec-h" novalidate><h2 id="rec-h" style="font-size:26px">${esc(k.title)}</h2>${fs.map((f, i) => recField(f, row[f.k], i)).join('')}<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn">Save changes</button><button type="button" class="btn ghost" data-rec-x>Cancel</button></div></form>`;
+  box.innerHTML = `<form class="card grid" role="dialog" aria-modal="true" aria-labelledby="rec-h" novalidate><h2 id="rec-h" style="font-size:26px">${esc(typeof k.title === 'function' ? k.title(row) : k.title)}</h2>${k.note ? `<p class="muted" style="margin:0;font-size:14px">${esc(k.note)}</p>` : ''}${fs.map((f, i) => recField(f, row[f.k], i)).join('')}<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn">Save changes</button><button type="button" class="btn ghost" data-rec-x>Cancel</button></div></form>`;
   document.body.append(box); document.addEventListener('keydown', recKey);
   box.onclick = e => { if (e.target === box || e.target.closest('[data-rec-x]')) recClose(); };
   box.querySelector('input,select')?.focus();
@@ -1042,6 +1062,7 @@ function recEdit(kind, id) {
     for (const [i, f] of fs.entries()) { const raw = box.querySelector(`[data-rk="${i}"]`).value.trim(); let v;
       if (f.type === 'number') { v = raw === '' ? null : Math.round(parseFloat(raw) * 100) / 100; if (v != null && !(v >= (f.min ?? 0))) return toast(`Check ${f.label.toLowerCase()}`); }
       else if (f.type === 'select' && f.num) v = raw === '' ? null : +raw;
+      else if (f.type === 'select' && f.bool) v = raw === 'true';
       else v = raw === '' ? null : raw;
       if (f.required && (v == null || (f.type === 'number' && !(v > 0)))) return toast(`Fill in ${f.label.toLowerCase()}`);
       patch[f.k] = v; }
@@ -1674,7 +1695,7 @@ VIEWS.stock = async () => {
   <div class="card scroll" style="margin-bottom:16px"><table class="stack">
     <thead><tr><th>Item</th><th class="r c-stock">Should be now</th><th class="r">Held for supplier</th><th>Last count</th><th class="r c-stock">Gap at count</th></tr></thead>
     <tbody>${st.map(s => { const low = s.low_stock_level != null && s.on_hand_now <= s.low_stock_level; const v = s.count_variance;
-      return `<tr><td><b>${esc(s.name)}</b> ${low ? '<span class="pill warn c-stock">Low</span>' : ''} ${s.kitchen_issue ? '<span class="pill">Goes to kitchen</span>' : ''}</td><td class="r num c-stock">${n2(s.on_hand_now)} ${esc(ul(s.unit))}</td><td class="r num">${Number(s.held_for_supplier) ? n2(s.held_for_supplier) : ''}</td><td>${s.last_count_on ? `${fmtDate(s.last_count_on)}: ${n2(s.last_count_qty)}` : '<span class="muted">Not counted yet</span>'}</td><td class="r c-stock">${v == null ? '' : Math.abs(v) < 0.005 ? '<span class="pill good">Matches</span>' : `<span class="pill ${v < 0 ? 'bad' : 'warn'} num">${v < 0 ? '' : '+'}${n2(v)} ${esc(ul(s.unit))}${v < 0 ? ' missing' : ''}</span>`}</td></tr>`; }).join('')}</tbody></table></div>
+      return `<tr><td><b>${esc(s.name)}</b> ${low ? '<span class="pill warn c-stock">Low</span>' : ''} ${s.kitchen_issue ? '<span class="pill">Goes to kitchen</span>' : ''} ${recBtns('stockitem', s.raw_material_id ?? s.id)}</td><td class="r num c-stock">${n2(s.on_hand_now)} ${esc(ul(s.unit))}</td><td class="r num">${Number(s.held_for_supplier) ? n2(s.held_for_supplier) : ''}</td><td>${s.last_count_on ? `${fmtDate(s.last_count_on)}: ${n2(s.last_count_qty)}` : '<span class="muted">Not counted yet</span>'}</td><td class="r c-stock">${v == null ? '' : Math.abs(v) < 0.005 ? '<span class="pill good">Matches</span>' : `<span class="pill ${v < 0 ? 'bad' : 'warn'} num">${v < 0 ? '' : '+'}${n2(v)} ${esc(ul(s.unit))}${v < 0 ? ' missing' : ''}</span>`}</td></tr>`; }).join('')}</tbody></table></div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px">
     <form class="card grid" id="f-receive"><h2 style="font-size:26px">Delivery in</h2>
       <div><label for="r-sup">From</label><select id="r-sup">${cache.suppliers.filter(s => s.active !== false).map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select></div>
@@ -2337,13 +2358,13 @@ VIEWS.items = async () => {
     if (m) { fields.push(['Type', KIND[r.kind]], ['Group', m.category], ['On the menu', m.active === false ? 'No' : (m.status || 'Available')]); if (P) fields.push(['Selling price', money(r.price)]); if (C) fields.push([r.kind === 'drink' ? 'Cost per drink' : 'Cost per plate', r.cost != null ? money(r.cost) : 'Not known yet']); if (P && C && pct(r) != null) fields.push(['Profit per sale', `${money(r.price - r.cost)} (${pct(r)}%)`]);
       if (C && r.cost != null) { const pk = packCfg(), per = pk.items.filter(x => x.per === (r.kind === 'drink' ? 'drink' : 'meal')); if (per.length && pk.types.length) { let pcost = 0, pprice = 0; per.forEach(x => { const pm = cache.menu.find(k => k.id === x.menu_item_id); cache.recipes.filter(l => l.menu_item_id === x.menu_item_id).forEach(l => { pcost += (Number(x.qty) || 1) * Number(l.qty_per_plate) * (avg(l.raw_material_id) || 0); }); pprice += (Number(x.qty) || 1) * Number(pm?.price || 0); });
         fields.push([r.kind === 'drink' ? 'Cost per drink, takeaway' : 'Cost per plate, takeaway', `${money(r.cost + pcost)} (packaging ${money(pcost)}${pprice ? `, customer pays ${money(pprice)} for it` : ''})`]); if (P && r.price > 0) fields.push(['Profit per takeaway sale', `${money(r.price + pprice - r.cost - pcost)} (${Math.round((r.price + pprice - r.cost - pcost) / (r.price + pprice) * 100)}%)`]); } } if (K && r.left != null) fields.push([r.kind === 'drink' ? 'Left to sell' : 'Plates we can still make', n2(r.left)]); fields.push(['Sold in the last 7 days', String(r.sold)]); }
-    else { const sp = cache.suppliers.find(x => x.id === rm.preferred_supplier_id); fields.push(['Type', 'Stock item'], ['Group', rm.category], ['Counted in', ul(rm.count_by)], ['Arrives as', rm.pack_name && rm.per_pack ? `${rm.pack_name} of ${n2(rm.per_pack)}` : 'Single units'], ['Usual supplier', sp ? sp.name : r.last?.supplier || 'Last one used']);
+    else { const sp = cache.suppliers.find(x => x.id === rm.preferred_supplier_id); fields.push(['Type', 'Stock item'], ['Group', STOCK_GROUPS.find(g => g[0] === rm.category)?.[1] || rm.category], ['Counted in', ul(rm.count_by)], ['Arrives as', rm.pack_name && rm.per_pack ? `${rm.pack_name} of ${n2(rm.per_pack)}` : 'Single units'], ['Usual supplier', sp ? sp.name : r.last?.supplier || 'Last one used']);
       if (K) fields.push(['Left now', r.left != null ? `${n2(r.left)} ${ul(rm.count_by)}` : '—'], ['Low alert at', rm.low_stock_level != null ? n2(rm.low_stock_level) : 'Not set'], ['Order up to', rm.reorder_to != null ? n2(rm.reorder_to) : 'Not set']);
       if (C) { fields.push(['Average cost', r.cost != null ? `${money(r.cost)} per ${ul(rm.count_by).replace(/s$/, '')}` : 'No deliveries yet']); if (r.last) fields.push(['Last bought', `${money(r.last.unit_cost)} from ${r.last.supplier}, ${fmtDate(r.last.received_on)}${r.last.change_pct ? ` (${r.last.change_pct > 0 ? '+' : ''}${r.last.change_pct}%)` : ''}`]); if (K && r.value != null) fields.push(['Stock value', money(r.value)]); }
       if (rm.category === 'drink') fields.push(['Container', CONTAINER[rm.container || 'none']]); }
     const usedIn = rm ? cache.recipes.filter(l => l.raw_material_id === rm.id).map(l => ({ l, mi: cache.menu.find(x => x.id === l.menu_item_id) })).filter(x => x.mi) : [];
     const lines = m ? cache.recipes.filter(l => l.menu_item_id === m.id) : [];
-    box.innerHTML = `<div class="card grid" style="gap:12px"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="font-size:30px">${esc(r.name)}</h2><button class="btn small ghost" data-close-item aria-label="Close details">Close</button></div>
+    box.innerHTML = `<div class="card grid" style="gap:12px"><div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="font-size:30px">${esc(r.name)}</h2><span class="rec-acts">${rm ? recBtns('stockitem', rm.id, { edit: canDo('edit_menu') }) : ''}<button class="btn small ghost" data-close-item aria-label="Close details">Close</button></span></div>
       <dl style="display:grid;grid-template-columns:minmax(120px,auto) 1fr;gap:6px 14px;margin:0">${fields.map(([k, v]) => `<dt class="muted">${esc(k)}</dt><dd style="margin:0;font-weight:600">${esc(v)}</dd>`).join('')}</dl>
       ${m && lines.length ? `<div><h3 style="font-size:18px;margin:4px 0">What goes into one ${r.kind === 'drink' ? 'drink' : 'plate'}</h3><table><thead><tr><th>Ingredient</th><th class="r">Amount</th>${C ? '<th class="r">Cost</th>' : ''}${K ? '<th class="r">Left</th>' : ''}</tr></thead><tbody>${lines.map(l => { const x = mat(l.raw_material_id); return `<tr><td>${esc(x?.name)}</td><td class="r num">${n2(l.qty_per_plate)} ${esc(ul(x?.count_by))}</td>${C ? `<td class="r num">${avg(l.raw_material_id) != null ? money(Number(l.qty_per_plate) * avg(l.raw_material_id)) : '—'}</td>` : ''}${K ? `<td class="r num">${left(l.raw_material_id) != null ? n2(Math.max(0, left(l.raw_material_id))) : '—'}</td>` : ''}</tr>`; }).join('')}</tbody></table></div>` : m ? '<p class="muted" style="margin:0">No recipe yet, so cost and plates left are not known. Add one under Menu & recipes.</p>' : ''}
       ${usedIn.length ? `<div><h3 style="font-size:18px;margin:4px 0">Used in</h3><p style="margin:0">${usedIn.map(x => `${esc(x.mi.name)} <span class="muted">(${n2(x.l.qty_per_plate)} ${esc(ul(rm.count_by))} each)</span>`).join(', ')}</p></div>` : ''}
@@ -2809,7 +2830,7 @@ VIEWS.menu = () => {
       <td><select data-g="preferred_supplier_id" aria-label="${esc(m.name)} usual supplier" style="min-width:150px"><option value="">Last one used</option>${cache.suppliers.filter(x => x.active !== false || x.id === m.preferred_supplier_id).map(x => `<option value="${x.id}" ${x.id === m.preferred_supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></td>
       <td>${m.category === 'drink' ? `<select data-g="container" aria-label="${esc(m.name)} container" style="min-width:150px">${Object.entries(CONTAINER).map(([k, v]) => `<option value="${k}" ${k === (m.container || 'none') ? 'selected' : ''}>${v}</option>`).join('')}</select>` : '<span class="muted">—</span>'}</td>
       <td>${m.category === 'drink' ? `<input data-g="empty_deposit" type="number" step="0.01" min="0" value="${m.empty_deposit ?? 0}" aria-label="${esc(m.name)} deposit per bottle" style="min-width:80px">` : ''}</td>
-      <td><span class="rec-acts"><button class="btn small ghost" data-save-mat="${m.id}">Save</button>${recBtns('material', m.id)}</span></td></tr>`).join('')}
+      <td><span class="rec-acts"><button class="btn small ghost" data-save-mat="${m.id}">Save</button>${recBtns('stockitem', m.id)}${recBtns('material', m.id)}</span></td></tr>`).join('')}
     </tbody></table></div></details>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(280px,100%),1fr));gap:14px;margin-bottom:14px">
     <form class="card grid" id="f-newitem"><h2 style="font-size:24px">Add a dish or drink</h2>
