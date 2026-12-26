@@ -342,10 +342,10 @@ const q = async p => { const { data, error } = await p; if (error) throw error; 
 const live = {
   async me() {
     const { data: u } = await sb.auth.getUser(); if (!u?.user) return null;
-    const p = await q(sb.from('staff_profiles').select('full_name,role,active,must_change_password').eq('user_id', u.user.id).maybeSingle());
+    const p = await q(sb.from('staff_profiles').select('full_name,role,role_key,active,must_change_password').eq('user_id', u.user.id).maybeSingle());
     if (!(p && p.active)) return { id: u.user.id, name: u.user.email, role: null };
     const perms = await q(sb.rpc('my_permissions'));
-    return { id: u.user.id, name: p.full_name, role: p.role, perms, mustChange: !!p.must_change_password };
+    return { id: u.user.id, name: p.full_name, role: p.role, roleKey: p.role_key || p.role, perms, mustChange: !!p.must_change_password };
   },
   menu: () => q(sb.from('menu_items').select('*').order('sort_order')),
   materials: () => q(sb.from('raw_materials').select('*').order('name')),
@@ -396,6 +396,17 @@ const live = {
   updateMenu: (id, patch) => q(sb.from('menu_items').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
   updateRecipe: (mid, rid, qty) => q(sb.from('recipe_lines').update({ qty_per_plate: qty, is_estimate: false }).eq('menu_item_id', mid).eq('raw_material_id', rid).select('menu_item_id')),
   listStaff: () => q(sb.rpc('list_staff')),
+  roles: () => q(sb.from('roles').select('*').order('sort').order('name')),
+  addRole: row => q(sb.from('roles').insert(row).select('*')).then(r => r[0]),
+  updateRole: (key, patch) => q(sb.from('roles').update(patch).eq('key', key).select('key')).then(r => { if (!r.length) throw new Error('Only the owner changes roles'); }),
+  removeRole: (key, moveTo) => q(sb.rpc('remove_role', { p_key: key, p_move_to: moveTo || null })),
+  roleGrants: () => q(sb.from('role_grants').select('*')),
+  setRoleGrant: (role_key, permission, on) => q(on ? sb.from('role_grants').upsert({ role_key, permission }, { onConflict: 'role_key,permission', ignoreDuplicates: true }).select('role_key') : sb.from('role_grants').delete().eq('role_key', role_key).eq('permission', permission).select('role_key')),
+  copyRoleGrants: async (from, to) => { const g = await q(sb.from('role_grants').select('permission').eq('role_key', from)); if (g.length) await q(sb.from('role_grants').insert(g.map(x => ({ role_key: to, permission: x.permission }))).select('role_key')); },
+  listUsers: () => q(sb.rpc('list_users')),
+  saveUser: (login, name, roleKey, active, pw) => q(sb.rpc('save_user', { p_login: login, p_name: name, p_role_key: roleKey, p_active: active, p_password: pw })),
+  removeUser: id => q(sb.rpc('remove_user', { p_user: id })),
+  restoreUser: id => q(sb.rpc('restore_user', { p_user: id })),
   employees: () => q(sb.from('employees').select('*').order('full_name')),
   addEmployee: row => q(sb.from('employees').insert(row).select('*')).then(r => r[0]),
   updateEmployee: (id, patch) => q(sb.from('employees').update(patch).eq('id', id).select('id')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
@@ -518,6 +529,7 @@ function makeDemo() {
   const cats = ['Salaries','Piece work / day workers','Rent','Repairs','ZESA electricity','Gas','Water','Transport (farm, Delta runs)','EcoCash / card fees','Equipment','Other'].map((name, i) => ({ id: i + 1, name }));
   const expenses = [{ id: xid++, spent_on: Y, category_id: 6, amount: 25, note: 'Gas refill' }, { id: xid++, spent_on: Y, category_id: 2, amount: 10, note: 'Day worker cleaning' }];
   const dset = JSON.parse(JSON.stringify(SETTING_DEFAULTS)), audit = [];
+  const roleRows = [['owner','Owner / MD','owner',0],['manager','Accountant / branch manager','manager',10],['till','Till operator','till',20],['kitchen','Kitchen','kitchen',30],['bar','Bar','bar',40]].map(([key, name, based_on, sort]) => ({ key, name, based_on, sort, built_in: true, description: key === 'owner' ? 'Can do everything' : null }));
   const rolePerms = JSON.parse(JSON.stringify(ROLE_DEFAULTS)), staffPerms = [], recips = [{ id: 1, name: 'Owner', email: 'owner@example.com', whatsapp: '+263 77 000 0000', daily: true, weekly: true, monthly: true, active: true }];
   const staffList = [['owner@sogo','Owner','owner'],['manager@sogo','Branch manager','manager'],['rudo@sogo','Rudo','till'],['chipo@sogo','Chipo','kitchen'],['kuda@sogo','Kuda','bar']].map(([email, full_name, role], i) => ({ user_id: 'u' + i, email, full_name, role, active: true, last_sign_in_at: null }));
 
@@ -644,7 +656,20 @@ function makeDemo() {
     async listStaff() { return staffList; },
     async rolePerms() { return Object.entries(rolePerms).flatMap(([role, ps]) => ps.map(permission => ({ role, permission }))); },
     async staffPerms() { return staffPerms; },
-    async setRolePerm(role, permission, on) { if (staff.role !== 'owner') throw new Error('Only the owner changes permissions'); const a = rolePerms[role]; if (on && !a.includes(permission)) a.push(permission); if (!on) rolePerms[role] = a.filter(x => x !== permission); },
+    async roles() { return roleRows.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name)); },
+    async addRole(row) { if (staff.role !== 'owner') throw new Error('Only the owner adds roles'); if (roleRows.some(r => r.key === row.key)) throw new Error('That role already exists'); if (roleRows.some(r => r.name.toLowerCase() === row.name.toLowerCase())) throw new Error('A role with that name already exists'); const r = { built_in: false, sort: 100, description: null, ...row }; roleRows.push(r); rolePerms[r.key] = []; return r; },
+    async updateRole(key, patch) { if (staff.role !== 'owner') throw new Error('Only the owner changes roles'); Object.assign(roleRows.find(r => r.key === key), patch); },
+    async removeRole(key, moveTo) { if (key === 'owner') throw new Error('The owner role cannot be removed'); const users = staffList.filter(u => (u.role_key || u.role) === key); if (users.length && (!moveTo || moveTo === key)) throw new Error('People still have this role. Choose the role to move them to.'); users.forEach(u => { u.role_key = moveTo; u.role = roleRows.find(r => r.key === moveTo).based_on; }); roleRows.splice(roleRows.findIndex(r => r.key === key), 1); delete rolePerms[key]; },
+    async roleGrants() { return Object.entries(rolePerms).flatMap(([role_key, ps]) => ps.map(permission => ({ role_key, permission }))); },
+    async setRoleGrant(role, permission, on) { return D.setRolePerm(role, permission, on); },
+    async copyRoleGrants(from, to) { rolePerms[to] = [...(rolePerms[from] || [])]; },
+    async listUsers() { return staffList.map(u => ({ ...u, role_key: u.role_key || u.role, removed_at: u.removed_at || null })); },
+    async saveUser(login, name, roleKey, active, pw) { if (staff.role !== 'owner') throw new Error('Only the owner can manage users'); const em = loginEmail(login); if (!em) throw new Error('Check the mobile number or email'); const r = roleRows.find(x => x.key === roleKey); if (!r) throw new Error('Choose a role');
+      let u = staffList.find(x => x.email.toLowerCase() === em); if (!u && !pw) return 'needs_password'; const created = !u; if (!u) { u = { user_id: 'u' + (staffList.length + 1), email: em, last_sign_in_at: null }; staffList.push(u); }
+      Object.assign(u, { full_name: name, role_key: roleKey, role: r.based_on, active, removed_at: active ? null : u.removed_at || null, must_change_password: !!pw || u.must_change_password }); return created ? 'created' : 'updated'; },
+    async removeUser(id) { if (staff.role !== 'owner') throw new Error('Only the owner can remove users'); const u = staffList.find(x => x.user_id === id); if (u.role === 'owner' && staffList.filter(x => x.role === 'owner' && !x.removed_at).length < 2) throw new Error('You cannot remove yourself'); Object.assign(u, { active: false, removed_at: new Date().toISOString() }); },
+    async restoreUser(id) { Object.assign(staffList.find(x => x.user_id === id), { active: true, removed_at: null }); },
+    async setRolePerm(role, permission, on) { if (staff.role !== 'owner') throw new Error('Only the owner changes permissions'); const a = rolePerms[role] = rolePerms[role] || []; if (on && !a.includes(permission)) a.push(permission); if (!on) rolePerms[role] = a.filter(x => x !== permission); },
     async setStaffPerm(user_id, permission, v) { if (staff.role !== 'owner') throw new Error('Only the owner changes permissions'); const i = staffPerms.findIndex(x => x.user_id === user_id && x.permission === permission); if (i >= 0) staffPerms.splice(i, 1); if (v !== 'default') staffPerms.push({ user_id, permission, allowed: v === 'allow' }); },
     async recipients() { return recips; },
     async supplierBalances() { const m0 = monthStart(today()); return sup.map(x => { const rs = receipts.filter(r => r.supplier_id === x.id), ps = spays.filter(p => p.supplier_id === x.id); const tot = r => r.qty * r.unit_cost; const oa = rs.filter(r => r.on_account).reduce((a, r) => a + tot(r), 0), pd = ps.reduce((a, p) => a + p.amount, 0);
@@ -903,7 +928,8 @@ function showSignin(msg) {
 async function enter() {
   $('signin').classList.add('hidden'); $('app').classList.remove('hidden');
   $('demo-flag').classList.toggle('hidden', !demo);
-  $('who').textContent = `${staff.name} · ${ROLE_NAME[staff.role]}`;
+  try { (await api.roles()).forEach(r => { ROLE_NAME[r.key] = r.name; }); } catch (e) {}
+  $('who').textContent = `${staff.name} · ${ROLE_NAME[staff.roleKey || staff.role] || staff.role}`;
   if (!staff.perms) staff.perms = ROLE_DEFAULTS[staff.role] || [];
   try { let st; [cache.menu, cache.materials, cache.suppliers, cache.recipes, st] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes(), api.settings().catch(() => [])]); cache.settings = st; if (!demo) store.set('sogo_lists_v1', cache); }
   catch (e) { const c = !demo && store.get('sogo_lists_v1', null); if (c) { cache = c; toast('Offline: using the menu saved on this device'); } else toast('Could not load: ' + errMsg(e)); }
@@ -948,7 +974,7 @@ $('pw-form').addEventListener('submit', async e => {
   finally { $('pw-btn').disabled = false; }
 });
 document.querySelectorAll('[data-demo]').forEach(b => b.addEventListener('click', () => {
-  api = hideCostsDemo(makeDemo()); demo = true; staff = { id: 'demo', name: 'Sample ' + ROLE_NAME[b.dataset.demo].toLowerCase(), role: b.dataset.demo, perms: ROLE_DEFAULTS[b.dataset.demo] || [] };
+  api = hideCostsDemo(makeDemo()); demo = true; staff = { id: 'demo', name: 'Sample ' + ROLE_NAME[b.dataset.demo].toLowerCase(), role: b.dataset.demo, roleKey: b.dataset.demo, perms: ROLE_DEFAULTS[b.dataset.demo] || [] };
   ticket = { lines: [], channel: 'dine-in', table: '', note: '' }; enter();
 }));
 $('signout').addEventListener('click', async () => {
@@ -2276,7 +2302,7 @@ VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.au
 const SWITCHES = [
   ['Till and back office', [['feature.send_to_kitchen','Send to kitchen button','For food cooked to order. Off: everything is paid and dished at the counter.'],['feature.kitchen_screen','Kitchen screen','Meat taken out of the fridge, plates left, leftovers.'],['feature.bottle_deposits','Bottle deposits','Deposit option at the till and paying deposits back.'],['feature.stock_take','Stock take page','Daily count against what the system expects.'],['feature.bar_empties','Bar & empties page','Empty bottle counts and returns to Delta.'],['feature.expenses','Expenses page','Day-to-day spending.'],['feature.calculator','Calculator on the till',''],['feature.offline','Keep working offline','Save on the device when the internet drops and send later.']]],
   ['Back office', [['feature.payroll','Staff and payroll','Staff records, daily register, advances, payroll and payslips.'],['feature.accounting','Accounting','Profit and loss, balance sheet, ledger, journals, cash, bank and tax.']]],
-  ['Customer website', [['site.show_prices','Show prices on the website',''],['site.order_whatsapp','Order by WhatsApp','The order basket that sends the order to your WhatsApp.'],['site.drive_in','Drive-in','Customers can ask for food to be brought to their car.'],['site.delivery','Delivery',''],['site.online_pay','Pay online (EcoCash / Visa)','Needs a payment company connected first. Shows as coming soon until then.'],['site.show_reviews','Customer reviews section','']]]
+  ['Customer website', [['site.show_prices','Show prices on the website',''],['site.order_whatsapp','Online orders on the website','On: customers add dishes and drinks to an order and send it to your WhatsApp. Off: the menu shows each meal and drink with its price only, with no Add to order button and no order basket.'],['site.drive_in','Drive-in','Customers can ask for food to be brought to their car.'],['site.delivery','Delivery',''],['site.online_pay','Pay online (EcoCash / Visa)','Needs a payment company connected first. Shows as coming soon until then.'],['site.show_reviews','Customer reviews section','']]]
 ];
 const WORDING_KEYS = () => [...new Set([...TABS.map(t => t.label), 'Till', 'Orders', 'Kitchen', 'Fridge & stock', 'Stock take', 'Bar & empties', 'End of day', 'Reports', 'Expenses', 'Menu & recipes', 'Staff', 'Admin'])];
 VIEWS.admin = async () => {
@@ -2441,40 +2467,90 @@ VIEWS.admin = async () => {
 function adminNav(e) { const b = e.target.closest('[data-sec]'); if (b) { adminSec = b.dataset.sec; $('view').onchange = null; VIEWS.admin(); } }
 
 /* ---------- Staff ---------- */
+let usersShowRemoved = false, userEdit = null, roleEdit = null, userConfirm = null;
+const roleSlug = (name, taken) => { let k = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24) || 'role'; if (!/^[a-z]/.test(k)) k = 'r_' + k; let n = k, i = 2; while (taken.includes(n)) n = `${k}_${i++}`; return n; };
+const KIND = { manager: 'Manager', till: 'Till', kitchen: 'Kitchen', bar: 'Bar', owner: 'Owner' };
 VIEWS.staff = async () => {
-  setView(title('Users & roles') + '<p class="muted">Loading…</p>');
-  let list = [], rp = [], spm = [];
-  try { [list, rp, spm] = await Promise.all([api.listStaff(), api.rolePerms(), api.staffPerms()]); } catch (e) { setView(title('Users & roles') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
-  const roles = ['manager','till','kitchen','bar'];
-  const has = (r, k) => rp.some(x => x.role === r && x.permission === k);
-  const areas = [...new Set(PERMS.map(p => p.area))];
+  const head = title('Users & roles', 'Who can sign in, their role, and what each role may do. Staff pay records are under Staff & payroll.');
+  setView(head + '<p class="muted">Loading…</p>');
+  let users = [], roles = [], grants = [], spm = [];
+  try { [users, roles, grants, spm] = await Promise.all([api.listUsers(), api.roles(), api.roleGrants(), api.staffPerms()]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  roles.forEach(r => { ROLE_NAME[r.key] = r.name; });
+  const rn = k => roles.find(r => r.key === k)?.name || k, others = roles.filter(r => r.key !== 'owner');
+  const has = (r, k) => grants.some(x => x.role_key === r && x.permission === k);
+  const count = k => users.filter(u => u.role_key === k && !u.removed_at).length;
   const override = (u, k) => { const o = spm.find(x => x.user_id === u && x.permission === k); return o ? (o.allowed ? 'allow' : 'block') : 'default'; };
-  setView(title('Users & roles', 'Who can sign in, and what they can do. Staff pay records are under Staff & payroll.') + `
-  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;align-items:start">
-    <section class="card scroll" style="grid-column:1/-1"><table class="stack"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Permissions</th></tr></thead><tbody>${list.map(s => { const n = spm.filter(x => x.user_id === s.user_id).length; return `<tr><td><b>${esc(s.full_name)}</b></td><td>${esc(showLogin(s.email))}</td><td>${esc(ROLE_NAME[s.role])}</td><td>${s.active ? '<span class="pill good">Active</span>' : '<span class="pill bad">Blocked</span>'}</td><td>${s.role === 'owner' ? '<span class="muted">Can do everything</span>' : `<button class="btn small ghost" data-exc="${esc(s.user_id)}">Exceptions${n ? ` (${n})` : ''}</button>`}</td></tr>
-      ${s.role === 'owner' ? '' : `<tr class="hidden" data-exc-row="${esc(s.user_id)}"><td colspan="5"><p class="muted" style="margin:0 0 6px">Only for this person. "As role" follows the ${esc(ROLE_NAME[s.role])} column below.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 12px">${PERMS.map(p => `<label style="display:grid;gap:2px;font-weight:500;font-size:14px">${esc(p.label)}<select data-sp="${esc(s.user_id)}|${p.key}" style="min-height:40px">${[['default', `As role (${has(s.role, p.key) ? 'yes' : 'no'})`], ['allow', 'Allow'], ['block', 'Block']].map(([v, l]) => `<option value="${v}" ${override(s.user_id, p.key) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></td></tr>`}`; }).join('')}</tbody></table></section>
-    <form class="card grid" id="f-staff"><h2 style="font-size:26px">Add or change a person</h2>
-      <p class="muted" style="margin:0">Give a mobile number or an email. For a new person, or to reset a forgotten password, set a temporary password: they must choose their own the first time they sign in. To stop someone, set them to Blocked.</p>
-      <div><label for="st-email">Mobile number or email</label><input id="st-email" type="text" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="0771 234 567"></div>
-      <div><label for="st-name">Name</label><input id="st-name" maxlength="60"></div>
-      <div><label for="st-role">Role</label><select id="st-role">${Object.entries(ROLE_NAME).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div>
-      <div><label for="st-pw">Temporary password (new person or reset)</label><input id="st-pw" type="text" autocomplete="off" minlength="8" placeholder="At least 8 characters"></div>
-      <div><label for="st-active">Access</label><select id="st-active"><option value="true">Active</option><option value="false">Blocked</option></select></div>
-      <button class="btn">Save</button></form>
-    <section class="card scroll" style="grid-column:1/-1;min-width:0"><h2 style="font-size:26px">Who can do what</h2><p class="muted" style="margin:4px 0 8px">Tick what each role may do. The owner can always do everything. Changes apply the next time they open the app.</p>
-      <table><thead><tr><th>Permission</th>${roles.map(r => `<th class="r" style="font-size:13px">${esc(ROLE_NAME[r].split(' / ')[0])}</th>`).join('')}</tr></thead><tbody>
-      ${areas.map(a => `<tr><td colspan="${roles.length + 1}" style="background:var(--sand);font-weight:800">${a}</td></tr>` + PERMS.filter(p => p.area === a).map(p => `<tr><td>${esc(p.label)}</td>${roles.map(r => `<td class="r"><input type="checkbox" data-rp="${r}|${p.key}" ${has(r, p.key) ? 'checked' : ''} aria-label="${esc(ROLE_NAME[r])}: ${esc(p.label)}" style="width:22px;min-height:22px"></td>`).join('')}</tr>`).join('')).join('')}
-      </tbody></table></section>
-  </div>`);
+  const shown = users.filter(u => usersShowRemoved || !u.removed_at), removedN = users.filter(u => u.removed_at).length;
+  const eu = users.find(u => u.user_id === userEdit), er = roles.find(r => r.key === roleEdit);
+  const areas = [...new Set(PERMS.map(p => p.area))];
+  const roleOpts = sel => roles.map(r => `<option value="${esc(r.key)}" ${r.key === sel ? 'selected' : ''}>${esc(r.name)}</option>`).join('');
+  setView(head + `
+  <section class="card scroll" style="margin-bottom:14px"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h2 style="font-size:26px">People who can sign in</h2><div class="row" style="gap:8px">${removedN ? `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:500;font-size:14px"><input type="checkbox" id="us-removed" ${usersShowRemoved ? 'checked' : ''} style="width:20px;min-height:20px">Show removed (${removedN})</label>` : ''}<button class="btn small" data-user-new>Add a person</button></div></div>
+    <table class="stack"><thead><tr><th>Name</th><th>Login</th><th>Role</th><th>Status</th><th>Last signed in</th><th></th></tr></thead><tbody>
+    ${shown.map(u => { const n = spm.filter(x => x.user_id === u.user_id).length; const st = u.removed_at ? '<span class="pill">Removed</span>' : u.active ? (u.must_change_password ? '<span class="pill warn">Must set password</span>' : '<span class="pill good">Active</span>') : '<span class="pill bad">Blocked</span>';
+      return `<tr><td><b>${esc(u.full_name)}</b></td><td>${esc(showLogin(u.email))}</td><td>${esc(rn(u.role_key))}${n ? ` <span class="pill">${n} own change${n === 1 ? '' : 's'}</span>` : ''}</td><td>${st}</td><td>${u.last_sign_in_at ? fmtDate(u.last_sign_in_at.slice(0, 10)) : '<span class="muted">Never</span>'}</td>
+      <td style="white-space:nowrap">${u.removed_at ? `<button class="btn small ghost" data-user-restore="${esc(u.user_id)}">Restore</button>` : `<button class="btn small ghost" data-user-edit="${esc(u.user_id)}">Edit</button>${u.role_key === 'owner' ? '' : ` <button class="btn small ghost" data-exc="${esc(u.user_id)}">Own permissions</button>`}${u.user_id === staff.id ? '' : userConfirm === u.user_id ? ` <button class="btn small" style="background:var(--chilli)" data-user-remove="${esc(u.user_id)}">Yes, remove</button> <button class="btn small ghost" data-user-cancel>Keep</button>` : ` <button class="btn small ghost" data-user-ask="${esc(u.user_id)}">Remove</button>`}`}</td></tr>
+      ${u.role_key === 'owner' || u.removed_at ? '' : `<tr class="hidden" data-exc-row="${esc(u.user_id)}"><td colspan="6"><p class="muted" style="margin:0 0 6px">Only for ${esc(u.full_name)}. "As role" follows the ${esc(rn(u.role_key))} column below.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px 12px">${PERMS.map(p => `<label style="display:grid;gap:2px;font-weight:500;font-size:14px">${esc(p.label)}<select data-sp="${esc(u.user_id)}|${p.key}" style="min-height:40px">${[['default', `As role (${has(u.role_key, p.key) ? 'yes' : 'no'})`], ['allow', 'Allow'], ['block', 'Block']].map(([v, l]) => `<option value="${v}" ${override(u.user_id, p.key) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div></td></tr>`}`; }).join('') || '<tr><td colspan="6" class="muted">Nobody yet.</td></tr>'}
+    </tbody></table>
+    ${userConfirm ? '<p class="muted" style="margin:8px 0 0;font-size:14px">Removing stops the person signing in and hides them from this list. Their sales, deliveries and other records keep their name. You can restore them later.</p>' : ''}</section>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;align-items:start;margin-bottom:14px">
+    <form class="card grid" id="f-user"><h2 style="font-size:24px">${eu ? 'Change ' + esc(eu.full_name) : 'Add a person'}</h2>
+      <p class="muted" style="margin:0;font-size:14px">${eu ? 'To reset a forgotten password, type a new temporary one. They must choose their own the next time they sign in.' : 'Give a mobile number or an email, and a temporary password. They choose their own the first time they sign in.'}</p>
+      <div><label for="us-login">Mobile number or email</label><input id="us-login" type="text" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="0771 234 567" value="${eu ? esc(showLogin(eu.email)) : ''}" ${eu ? 'readonly' : ''}></div>
+      <div><label for="us-name">Name</label><input id="us-name" maxlength="60" value="${eu ? esc(eu.full_name) : ''}"></div>
+      <div><label for="us-role">Role</label><select id="us-role">${roleOpts(eu ? eu.role_key : (others[0]?.key || 'owner'))}</select></div>
+      <div><label for="us-pw">${eu ? 'New temporary password (only to reset)' : 'Temporary password'}</label><input id="us-pw" type="text" autocomplete="off" minlength="8" placeholder="At least 8 characters"></div>
+      <div><label for="us-active">Access</label><select id="us-active"><option value="true">Active</option><option value="false" ${eu && !eu.active ? 'selected' : ''}>Blocked for now</option></select></div>
+      <div class="row" style="gap:8px"><button class="btn">${eu ? 'Save changes' : 'Add person'}</button>${eu ? '<button type="button" class="btn ghost" data-user-new>Cancel</button>' : ''}</div></form>
+    <section class="card grid" style="gap:10px"><h2 style="font-size:24px">Roles</h2>
+      <table><thead><tr><th>Role</th><th class="r">People</th><th></th></tr></thead><tbody>${roles.map(r => `<tr><td><b>${esc(r.name)}</b>${r.description ? `<div class="muted" style="font-size:13px">${esc(r.description)}</div>` : ''}</td><td class="r num">${count(r.key)}</td><td style="white-space:nowrap"><button class="btn small ghost" data-role-edit="${esc(r.key)}">${r.key === 'owner' ? 'Rename' : 'Edit'}</button></td></tr>`).join('')}</tbody></table>
+      ${er ? `<form class="grid" id="f-role-edit" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><h3 style="font-size:18px;margin:0">${esc(er.name)}</h3>
+        <div><label for="re-name">Name</label><input id="re-name" maxlength="40" value="${esc(er.name)}"></div>
+        <div><label for="re-desc">What this role is for</label><input id="re-desc" maxlength="200" value="${esc(er.description || '')}"></div>
+        ${er.key === 'owner' ? '' : `<div><label for="re-kind">Screens like</label><select id="re-kind">${['manager','till','kitchen','bar'].map(k => `<option value="${k}" ${k === er.based_on ? 'selected' : ''}>${KIND[k]}</option>`).join('')}</select><div class="muted" style="font-size:12px">Which starting screens they see. What they may do comes from the ticks below.</div></div>`}
+        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small">Save</button><button type="button" class="btn small ghost" data-role-close>Close</button></div>
+        ${er.key === 'owner' ? '' : `<div style="border-top:1px solid var(--line);padding-top:8px" class="grid"><b>Remove this role</b>${count(er.key) ? `<div><label for="re-move">Move its ${count(er.key)} ${count(er.key) === 1 ? 'person' : 'people'} to</label><select id="re-move">${others.filter(r => r.key !== er.key).map(r => `<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}</select></div>` : ''}<button type="button" class="btn small ghost" style="color:var(--chilli);border-color:var(--chilli)" data-role-remove="${esc(er.key)}">Remove role</button></div>`}</form>`
+      : `<form class="grid" id="f-role-add" style="gap:8px;border-top:1px solid var(--line);padding-top:10px"><h3 style="font-size:18px;margin:0">Add a role</h3>
+        <div><label for="ra-name">Name</label><input id="ra-name" maxlength="40" placeholder="Shift supervisor"></div>
+        <div><label for="ra-desc">What this role is for (optional)</label><input id="ra-desc" maxlength="200"></div>
+        <div><label for="ra-copy">Start with the same permissions as</label><select id="ra-copy">${others.map(r => `<option value="${esc(r.key)}">${esc(r.name)}</option>`).join('')}<option value="">Nothing ticked</option></select></div>
+        <button class="btn small">Add role</button></form>`}
+    </section></div>
+  <section class="card scroll" style="min-width:0"><h2 style="font-size:26px">Who can do what</h2><p class="muted" style="margin:4px 0 8px">Tick what each role may do. The owner can always do everything. Changes apply the next time they open the app.</p>
+    <table><thead><tr><th>Permission</th>${others.map(r => `<th class="r" style="font-size:13px;min-width:70px">${esc(r.name.split(' / ')[0])}</th>`).join('')}</tr></thead><tbody>
+    ${areas.map(a => `<tr><td colspan="${others.length + 1}" style="background:var(--sand);font-weight:800">${a}</td></tr>` + PERMS.filter(p => p.area === a).map(p => `<tr><td>${esc(p.label)}</td>${others.map(r => `<td class="r"><input type="checkbox" data-rp="${esc(r.key)}|${p.key}" ${has(r.key, p.key) ? 'checked' : ''} aria-label="${esc(r.name)}: ${esc(p.label)}" style="width:22px;min-height:22px"></td>`).join('')}</tr>`).join('')).join('')}
+    </tbody></table></section>`);
   $('view').onchange = async e => {
+    if (e.target.id === 'us-removed') { usersShowRemoved = e.target.checked; return VIEWS.staff(); }
     const c = e.target.closest('[data-rp]'), sp = e.target.closest('[data-sp]');
-    if (c) { const [r, k] = c.dataset.rp.split('|'); try { await api.setRolePerm(r, k, c.checked); toast('Saved'); } catch (err) { c.checked = !c.checked; toast('Not saved: ' + errMsg(err)); } }
+    if (c) { const [r, k] = c.dataset.rp.split('|'); try { await api.setRoleGrant(r, k, c.checked); toast('Saved'); } catch (err) { c.checked = !c.checked; toast('Not saved: ' + errMsg(err)); } }
     if (sp) { const [u, k] = sp.dataset.sp.split('|'); try { await api.setStaffPerm(u, k, sp.value); toast('Saved'); VIEWS.staff().then(() => { const row = document.querySelector(`[data-exc-row="${u}"]`); row && row.classList.remove('hidden'); }); } catch (err) { toast('Not saved: ' + errMsg(err)); } }
   };
-  $('view').onclick = e => { const b = e.target.closest('[data-exc]'); if (b) document.querySelector(`[data-exc-row="${b.dataset.exc}"]`).classList.toggle('hidden'); };
-  $('f-staff').onsubmit = async e => { e.preventDefault(); const login = $('st-email').value.trim(), name = $('st-name').value.trim(), pw = $('st-pw').value;
-    if (!login || !name) return toast('Fill in the mobile number or email, and the name'); if (!loginEmail(login)) return toast('Check the mobile number or email'); if (pw && pw.length < 8) return toast('The temporary password needs at least 8 characters');
-    try { const r = await api.createStaff(login, name, $('st-role').value, $('st-active').value === 'true', pw || null); if (r === 'needs_password') return toast('New person: set a temporary password for them'); toast(r === 'created' ? `Login made. Give ${name} the temporary password; they choose their own when they first sign in.` : pw ? 'Saved. They must choose a new password next time they sign in.' : 'Saved'); VIEWS.staff(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  $('view').onclick = async e => { const t = e.target, g = a => t.closest(`[data-${a}]`);
+    if (g('exc')) return document.querySelector(`[data-exc-row="${g('exc').dataset.exc}"]`).classList.toggle('hidden');
+    if (g('user-new')) { userEdit = null; userConfirm = null; return VIEWS.staff().then(() => $('us-login')?.focus()); }
+    if (g('user-edit')) { userEdit = g('user-edit').dataset.userEdit; userConfirm = null; return VIEWS.staff().then(() => $('f-user')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }
+    if (g('user-ask')) { userConfirm = g('user-ask').dataset.userAsk; return VIEWS.staff(); }
+    if (g('user-cancel')) { userConfirm = null; return VIEWS.staff(); }
+    if (g('user-remove')) { const id = g('user-remove').dataset.userRemove, n = users.find(u => u.user_id === id)?.full_name; try { await api.removeUser(id); userConfirm = null; if (userEdit === id) userEdit = null; toast(`${n} removed. They can no longer sign in.`); VIEWS.staff(); } catch (err) { toast('Not removed: ' + errMsg(err)); } return; }
+    if (g('user-restore')) { try { await api.restoreUser(g('user-restore').dataset.userRestore); toast('Restored. They can sign in again.'); VIEWS.staff(); } catch (err) { toast('Not restored: ' + errMsg(err)); } return; }
+    if (g('role-edit')) { roleEdit = g('role-edit').dataset.roleEdit; return VIEWS.staff(); }
+    if (g('role-close')) { roleEdit = null; return VIEWS.staff(); }
+    if (g('role-remove')) { const k = g('role-remove').dataset.roleRemove, name = rn(k); try { await api.removeRole(k, $('re-move')?.value || null); roleEdit = null; toast(`Role "${name}" removed`); VIEWS.staff(); } catch (err) { toast('Not removed: ' + errMsg(err)); } return; }
+  };
+  $('f-user').onsubmit = async e => { e.preventDefault(); const login = eu ? eu.email : $('us-login').value.trim(), name = $('us-name').value.trim(), pw = $('us-pw').value;
+    if (!login || name.length < 2) return toast('Fill in the mobile number or email, and the name'); if (!eu && !loginEmail(login)) return toast('Check the mobile number or email'); if (pw && pw.length < 8) return toast('The temporary password needs at least 8 characters');
+    if (!eu && !pw) return toast('Set a temporary password for the new person');
+    try { const r = await api.saveUser(login, name, $('us-role').value, $('us-active').value === 'true', pw || null); if (r === 'needs_password') return toast('That login does not exist yet: set a temporary password');
+      toast(r === 'created' ? `Login made. Give ${name} the temporary password; they choose their own when they first sign in.` : pw ? 'Saved. They must choose a new password next time they sign in.' : 'Saved'); userEdit = null; VIEWS.staff(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  if ($('f-role-add')) $('f-role-add').onsubmit = async e => { e.preventDefault(); const name = $('ra-name').value.trim(); if (name.length < 2) return toast('Fill in the role name');
+    if (roles.some(r => r.name.toLowerCase() === name.toLowerCase())) return toast('A role with that name already exists');
+    const from = $('ra-copy').value, base = roles.find(r => r.key === from)?.based_on || 'till', key = roleSlug(name, roles.map(r => r.key));
+    try { await api.addRole({ key, name, description: $('ra-desc').value.trim() || null, based_on: base }); if (from) await api.copyRoleGrants(from, key); toast(`Role "${name}" added. Tick what it may do below.`); VIEWS.staff(); } catch (err) { toast('Not added: ' + errMsg(err)); } };
+  if ($('f-role-edit')) $('f-role-edit').onsubmit = async e => { e.preventDefault(); const name = $('re-name').value.trim(); if (name.length < 2) return toast('Fill in the role name');
+    if (roles.some(r => r.key !== er.key && r.name.toLowerCase() === name.toLowerCase())) return toast('Another role already has that name');
+    const patch = { name, description: $('re-desc').value.trim() || null }; if ($('re-kind')) patch.based_on = $('re-kind').value;
+    try { await api.updateRole(er.key, patch); toast('Role saved'); roleEdit = null; VIEWS.staff(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
 };
 
 /* ================= start ================= */
