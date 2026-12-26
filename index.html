@@ -244,7 +244,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
           </div>
           <div class="mt-6 grid grid-cols-2 sm:flex sm:flex-wrap gap-2.5">
             <a id="call-link" href="#visit" class="inline-flex items-center justify-center rounded-full bg-terracotta px-5 min-h-[48px] text-sm font-bold text-white hover:bg-terracottaDark transition whitespace-nowrap">Call Now</a>
-            <a data-maps href="https://maps.google.com/?q=Eastlea+Harare+Zimbabwe" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center rounded-full border-2 border-terracotta px-5 min-h-[48px] text-sm font-bold text-terracottaDark hover:bg-sand transition whitespace-nowrap">Get Directions</a>
+            <a data-maps href="https://maps.google.com/?q=Sadza+on+the+Go%2C+Eastlea%2C+Harare%2C+Zimbabwe" target="_blank" rel="noopener noreferrer" class="inline-flex items-center justify-center rounded-full border-2 border-terracotta px-5 min-h-[48px] text-sm font-bold text-terracottaDark hover:bg-sand transition whitespace-nowrap">Get Directions</a>
           </div>
         </div>
 
@@ -254,14 +254,14 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
             <path d="M380 -20 C 360 120, 420 260, 390 420" stroke="#FAF7F2" stroke-width="18" fill="none"/>
             <path d="M-20 120 L 720 90" stroke="#FAF7F2" stroke-width="10" fill="none"/>
           </svg>
-          <iframe id="map-frame" title="Map showing where SOGO is" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen src="https://maps.google.com/maps?q=Eastlea%2C%20Harare%2C%20Zimbabwe&z=15&output=embed"></iframe>
+          <iframe id="map-frame" title="Map showing where SOGO is" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen src="https://maps.google.com/maps?q=Sadza%20on%20the%20Go%2C%20Eastlea%2C%20Harare%2C%20Zimbabwe&z=16&output=embed"></iframe>
           <div class="relative bg-white border-2 border-terracotta rounded-2xl shadow-warmLg px-5 py-4 flex items-center gap-3 max-w-sm map-card">
             <span class="h-11 w-11 rounded-full bg-terracotta text-white flex items-center justify-center shrink-0">
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
             </span>
             <div class="min-w-0">
               <div class="font-display font-extrabold text-2xl leading-none" id="map-label">SOGO, Eastlea</div>
-              <a data-maps href="https://maps.google.com/?q=Eastlea+Harare+Zimbabwe" target="_blank" rel="noopener noreferrer" class="text-sm font-bold text-terracotta underline underline-offset-2 inline-block py-1">Open in Google Maps</a>
+              <a data-maps href="https://maps.google.com/?q=Sadza+on+the+Go%2C+Eastlea%2C+Harare%2C+Zimbabwe" target="_blank" rel="noopener noreferrer" class="text-sm font-bold text-terracotta underline underline-offset-2 inline-block py-1">Open in Google Maps</a>
             </div>
           </div>
         </div>
@@ -532,10 +532,10 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
       $('visit-title').textContent = `Find us in ${area.split(',')[0]}`;
       $('map-label').textContent = `${g('business.short_name') || 'SOGO'}, ${area.split(',')[0]}`;
       $('call-link').href = PHONE_DISPLAY ? 'tel:' + PHONE_DISPLAY.replace(/\s+/g, '') : '#visit';
-      const maps = safeLink(g('business.maps_link')) || ('https://maps.google.com/?q=' + encodeURIComponent([STREET_ADDRESS, area, 'Zimbabwe'].filter(Boolean).join(' ')));
+      const maps = safeLink(g('business.maps_link')) || ('https://maps.google.com/?q=' + encodeURIComponent([g('business.name') || 'Sadza on the Go', area || 'Eastlea, Harare', 'Zimbabwe'].join(', ')));
       document.querySelectorAll('[data-maps]').forEach(a => { a.href = maps; });
       { const ml = g('business.maps_link') || '', at = ml.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/), qq = ml.match(/[?&](?:q|query)=([^&]+)/);
-        const where = at ? `${at[1]},${at[2]}` : qq ? decodeURIComponent(qq[1].replace(/\+/g, ' ')) : [STREET_ADDRESS, area, 'Zimbabwe'].filter(Boolean).join(', ');
+        const where = at ? `${at[1]},${at[2]}` : qq ? decodeURIComponent(qq[1].replace(/\+/g, ' ')) : [g('business.name') || 'Sadza on the Go', area || 'Eastlea, Harare', 'Zimbabwe'].filter(Boolean).join(', ');
         const src = 'https://maps.google.com/maps?q=' + encodeURIComponent(where) + '&z=16&output=embed'; const f = $('map-frame'); if (f && f.getAttribute('src') !== src) f.setAttribute('src', src); }
       if (g('site.hero_title')) $('hero-title').textContent = g('site.hero_title');
       if (g('site.hero_text')) $('hero-text').textContent = g('site.hero_text');
