@@ -816,6 +816,7 @@ let voidFor = null;
 
 const TABS = [ // shown when the person's role is listed, or they have one of the permissions under need
   { id: 'till', label: 'Till', roles: [], need: ['take_orders'] },
+  { id: 'sales', label: 'Sales', roles: ['owner','manager','till'], need: ['take_payment','view_reports','void_orders'] },
   { id: 'orders', label: 'Orders', roles: ['owner','manager','till','kitchen','bar'], need: [] },
   { id: 'kitchen', label: 'Kitchen', roles: ['owner','manager','kitchen'], need: ['issue_to_kitchen'] },
   { id: 'stock', label: 'Fridge & stock', roles: ['owner','manager','kitchen','bar'], need: ['record_deliveries','adjust_stock'] },
@@ -845,7 +846,7 @@ const TABS = [ // shown when the person's role is listed, or they have one of th
 ];
 /* Menu groups, icons and one-line hints, like the Farm ERP. Order here is the order in the menu. */
 const NAV_GROUPS = [
-  ['', ['till', 'orders', 'kitchen']],
+  ['', ['till', 'sales', 'orders', 'kitchen']],
   ['Stock', ['items', 'stock', 'stocktake', 'empties', 'suppliers']],
   ['Money', ['close', 'expenses', 'reports']],
   ['Staff & payroll', ['employees', 'register', 'advances', 'payroll']],
@@ -853,9 +854,10 @@ const NAV_GROUPS = [
   ['Setup', ['menu']],
   ['Admin', ['admin', 'settings', 'look', 'staff', 'audit']]
 ];
-const NAV_HINT = { till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'Logins, roles and what each person may do', admin: 'Switch parts of SOGO on or off', settings: 'Business details, logo, hours, money, alerts, payroll and tax, lists, month-end lock', look: 'Colours, style and wording', audit: 'Who changed what, backup and restore', employees: 'People, jobs, pay, start and end dates', register: 'Who came to work, absences and overtime', advances: 'Money given to staff and what is still owed', payroll: 'PAYE, NSSA, AIDS levy, NEC, payslips, approval', pnl: 'Sales, costs and profit for any period', bsheet: 'What SOGO owns and owes on a date', ledger: 'Every account and every entry', journals: 'Opening balances, owner money, corrections', cashbank: 'Money balances, move money, pay ZIMRA and NSSA', coa: 'The list of accounts' };
+const NAV_HINT = { sales: 'Every order of the day with its number, total and how it was paid', till: 'Ring up orders and take payment', orders: 'Cooking, ready and served', kitchen: 'Meat out of the fridge, plates left', items: 'Everything we sell and stock: prices, costs, stock left', stock: 'Deliveries in, waste, breakage and corrections', stocktake: 'Count stock and see the gaps', empties: 'Empties, deposits and bottle counts', suppliers: 'What we owe, prices, what to order', close: 'Cash-up and sign-off for the day', expenses: 'ZESA, rent, transport and other costs', reports: 'Sales, plates, drinks, profit and gaps; Excel and PDF', menu: 'Dishes, drinks, prices, recipes and stock items', staff: 'Logins, roles and what each person may do', admin: 'Switch parts of SOGO on or off', settings: 'Business details, logo, hours, money, alerts, payroll and tax, lists, month-end lock', look: 'Colours, style and wording', audit: 'Who changed what, backup and restore', employees: 'People, jobs, pay, start and end dates', register: 'Who came to work, absences and overtime', advances: 'Money given to staff and what is still owed', payroll: 'PAYE, NSSA, AIDS levy, NEC, payslips, approval', pnl: 'Sales, costs and profit for any period', bsheet: 'What SOGO owns and owes on a date', ledger: 'Every account and every entry', journals: 'Opening balances, owner money, corrections', cashbank: 'Money balances, move money, pay ZIMRA and NSSA', coa: 'The list of accounts' };
 const ICON_PATHS = {
   till: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+  sales: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/>',
   orders: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
   kitchen: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
   items: '<path d="m7.5 4.27 9 5.15M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/>',
@@ -886,8 +888,8 @@ const ICON_PATHS = {
 };
 const icon = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[k] || ICON_PATHS.more}</svg>`;
 // Phone bottom bar: the four screens each role uses most, plus Menu.
-const BOTTOM_PREF = { owner: ['till', 'orders', 'items', 'reports'], manager: ['till', 'orders', 'items', 'close'], till: ['till', 'orders', 'close'], kitchen: ['orders', 'kitchen', 'stock', 'stocktake'], bar: ['orders', 'stock', 'empties', 'stocktake'] };
-const BOTTOM_SHORT = { till: 'Till', orders: 'Orders', kitchen: 'Kitchen', items: 'Items', stock: 'Stock', stocktake: 'Count', empties: 'Empties', suppliers: 'Suppliers', close: 'Cash-up', expenses: 'Expenses', reports: 'Reports', menu: 'Menu items', staff: 'Users', admin: 'Admin', settings: 'Settings', employees: 'Staff', register: 'Register', payroll: 'Payroll', pnl: 'Profit', cashbank: 'Cash' };
+const BOTTOM_PREF = { owner: ['till', 'orders', 'items', 'reports'], manager: ['till', 'orders', 'items', 'close'], till: ['till', 'sales', 'orders', 'close'], kitchen: ['orders', 'kitchen', 'stock', 'stocktake'], bar: ['orders', 'stock', 'empties', 'stocktake'] };
+const BOTTOM_SHORT = { sales: 'Sales', till: 'Till', orders: 'Orders', kitchen: 'Kitchen', items: 'Items', stock: 'Stock', stocktake: 'Count', empties: 'Empties', suppliers: 'Suppliers', close: 'Cash-up', expenses: 'Expenses', reports: 'Reports', menu: 'Menu items', staff: 'Users', admin: 'Admin', settings: 'Settings', employees: 'Staff', register: 'Register', payroll: 'Payroll', pnl: 'Profit', cashbank: 'Cash' };
 const FOLD_KEY = 'sogo_menu_folded';
 const getFolded = () => { try { const v = JSON.parse(localStorage.getItem(FOLD_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
 const setFolded = v => { try { localStorage.setItem(FOLD_KEY, JSON.stringify(v)); } catch (e) {} };
@@ -1314,6 +1316,62 @@ async function prepLogo(file, clearWhite) {
   const blob = await new Promise(r => o.toBlob(r, 'image/png')); if (!blob) throw new Error('Could not prepare the picture');
   return { blob, url: o.toDataURL('image/png'), w: o.width, h: o.height };
 }
+
+/* ---------- Sales: every order of the day ---------- */
+let salesDay = null, salesF = 'all', salesQ = '', salesSel = null;
+const ST_NAME = { open: 'Open', sent: 'Cooking', ready: 'Ready', served: 'Served, not paid', paid: 'Paid', void: 'Voided' };
+VIEWS.sales = async () => {
+  salesDay = salesDay || today();
+  const label = salesDay === today() ? 'Today' : salesDay === addDays(today(), -1) ? 'Yesterday' : fmtDate(salesDay);
+  const head = title('Sales', label + ' · every order with its number');
+  setView(head + '<p class="muted">Loading…</p>');
+  let os = [], people = [];
+  try { [os, people] = await Promise.all([api.orders(salesDay), staff.role === 'owner' ? api.listUsers().catch(() => []) : []]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const who = id => people.find(p => p.user_id === id)?.full_name || (id === staff.id ? staff.name : '');
+  const paid = os.filter(o => o.status === 'paid'), voids = os.filter(o => o.status === 'void'), open = os.filter(o => !['paid','void'].includes(o.status));
+  const sales = paid.reduce((a, o) => a + Number(o.total), 0), deps = paid.reduce((a, o) => a + Number(o.deposits || 0), 0);
+  const byPay = {}; paid.forEach(o => { const k = o.payment_method || 'cash'; byPay[k] = (byPay[k] || 0) + Number(o.amount_due ?? o.total); });
+  const time = o => new Date(o.paid_at || o.created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const items = o => o.lines.map(l => `${l.qty}× ${menuName(l.menu_item_id)}`).join(', ');
+  const where = o => o.table_label ? `${o.table_label}` : ({ 'dine-in': 'Eat in', takeaway: 'Takeaway', 'drive-in': 'Drive-in', online: 'Online', delivery: 'Delivery' }[o.channel] || o.channel);
+  const pill = o => `<span class="pill ${o.status === 'paid' ? 'good' : o.status === 'void' ? 'bad' : 'warn'}">${ST_NAME[o.status] || o.status}</span>`;
+  const list = () => os.filter(o => (salesF === 'all' || (salesF === 'paid' && o.status === 'paid') || (salesF === 'open' && !['paid','void'].includes(o.status)) || (salesF === 'void' && o.status === 'void'))
+    && (!salesQ || String(o.id).includes(salesQ.replace(/\D/g, '')) || items(o).toLowerCase().includes(salesQ.toLowerCase())));
+  const sel = os.find(o => o.id === salesSel);
+  const detail = o => `<div class="card grid" style="gap:10px"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h2 style="font-size:30px">Order #${o.id}</h2><div class="muted">${fmtDate(o.business_date)} · ${time(o)} · ${esc(where(o))}${who(o.cashier) ? ' · ' + esc(who(o.cashier)) : ''}</div></div>${pill(o)}</div>
+    <table><tbody>${o.lines.map(l => `<tr><td>${l.qty}× ${esc(menuName(l.menu_item_id))}${l.note ? `<div class="muted" style="font-size:12px">${esc(l.note)}</div>` : ''}</td><td class="r num">${money(l.qty * l.unit_price)}</td></tr>`).join('')}
+      <tr><td><b>Food and drinks</b></td><td class="r num"><b>${money(o.total)}</b></td></tr>
+      ${Number(o.deposits) ? `<tr><td>Bottle deposits</td><td class="r num">${money(o.deposits)}</td></tr><tr><td><b>Paid</b></td><td class="r num"><b>${money(o.amount_due)}</b></td></tr>` : ''}
+      ${o.status === 'paid' ? `<tr><td>Paid by</td><td class="r">${PAY_NAME[o.payment_method] || esc(o.payment_method || '')}</td></tr>${Number(o.amount_tendered) > Number(o.amount_due ?? o.total) ? `<tr><td>Given / change</td><td class="r num">${money(o.amount_tendered)} / ${money(Number(o.amount_tendered) - Number(o.amount_due ?? o.total))}</td></tr>` : ''}` : ''}
+      ${o.status === 'void' && o.void_reason ? `<tr><td>Why voided</td><td class="r">${esc(o.void_reason)}</td></tr>` : ''}</tbody></table>
+    ${o.note ? `<p class="pill warn" style="justify-self:start;margin:0">${esc(o.note)}</p>` : ''}
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-sale-close>Close</button>${!['paid','void'].includes(o.status) && canDo('take_payment') ? '<a class="btn maize" href="#orders">Take payment on Orders</a>' : ''}</div></div>`;
+  setView(head + `<div class="row noprint" style="gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:12px">
+      <button class="btn small ${salesDay === today() ? '' : 'ghost'}" data-sday="${today()}">Today</button><button class="btn small ${salesDay === addDays(today(), -1) ? '' : 'ghost'}" data-sday="${addDays(today(), -1)}">Yesterday</button>
+      <div><label for="sl-day" class="hidden">Day</label><input id="sl-day" type="date" max="${today()}" value="${salesDay}" style="width:auto"></div>
+      <span style="flex:1"></span><button class="btn small ghost" data-sale-print>Print</button><button class="btn small ghost" data-sale-csv>Download for Excel</button></div>
+    <div class="sales-stats">${statRow([stat('Sales', sales), stat('Orders paid', String(paid.length)), stat('Average order', paid.length ? sales / paid.length : 0), stat('Still open', String(open.length), open.length ? 'bad' : ''), stat('Voided', String(voids.length))])}</div>
+    <div class="card row" style="gap:8px 18px;flex-wrap:wrap;margin-bottom:12px;padding:12px 16px"><b>Money in by type:</b>${Object.keys(byPay).length ? Object.entries(byPay).map(([k, v]) => `<span>${PAY_NAME[k] || esc(k)} <b class="num">${money(v)}</b></span>`).join('') : '<span class="muted">Nothing paid yet</span>'}${deps ? `<span class="muted">Includes ${money(deps)} bottle deposits</span>` : ''}</div>
+    <div class="row noprint" style="gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center"><nav style="display:flex;gap:6px;overflow-x:auto" aria-label="Order status">${[['all', `All (${os.length})`], ['paid', `Paid (${paid.length})`], ['open', `Open (${open.length})`], ['void', `Voided (${voids.length})`]].map(([k, l]) => `<button class="btn small ${salesF === k ? '' : 'ghost'}" data-sf="${k}" aria-pressed="${salesF === k}" style="flex:none;white-space:nowrap">${l}</button>`).join('')}</nav>
+      <label for="sl-q" class="hidden">Find an order</label><input id="sl-q" type="search" placeholder="Order number or dish" value="${esc(salesQ)}" style="flex:1 1 200px;max-width:280px"></div>
+    <style>.sales-grid{display:grid;gap:14px;align-items:start;grid-template-columns:minmax(0,1fr)}@media(min-width:1180px){.sales-grid{grid-template-columns:minmax(0,1fr) 340px}}.sales-stats .card{padding:12px 14px}.sales-stats .num{font-size:26px!important}@media(max-width:600px){.sales-stats>div{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}.sales-stats .card{padding:10px}.sales-stats .num{font-size:20px!important}.sales-stats .muted{font-size:12px!important}}</style>
+    <div class="sales-grid">
+      <section class="card scroll"><table class="stack items-tbl"><thead><tr><th>Order</th><th>Time</th><th>Where</th><th>Items</th><th>Paid by</th><th class="r">Total</th><th>Status</th></tr></thead><tbody id="sl-body"></tbody></table></section>
+      <section id="sl-detail">${sel ? detail(sel) : '<div class="card muted">Tap an order to see everything on it.</div>'}</section></div>`);
+  const draw = () => { const l = list(); $('sl-body').innerHTML = l.map(o => `<tr data-sale="${o.id}" tabindex="0" aria-selected="${o.id === salesSel}" style="${o.status === 'void' ? 'opacity:.65' : ''}"><td><b class="num" style="font-size:17px">#${o.id}</b></td><td class="num">${time(o)}</td><td>${esc(where(o))}</td><td style="max-width:320px;font-size:14px">${esc(items(o))}</td><td>${o.status === 'paid' ? (PAY_NAME[o.payment_method] || esc(o.payment_method || '')) : ''}</td><td class="r num"><b>${money(o.amount_due ?? o.total)}</b></td><td>${pill(o)}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${os.length ? 'No orders match.' : 'No orders on this day.'}</td></tr>`; };
+  draw();
+  $('sl-q').oninput = e => { salesQ = e.target.value; draw(); };
+  $('sl-day').onchange = e => { if (e.target.value) { salesDay = e.target.value; salesSel = null; VIEWS.sales(); } };
+  $('view').onclick = e => { const t = e.target, d = t.closest('[data-sday]'), f = t.closest('[data-sf]'), r = t.closest('[data-sale]');
+    if (d) { salesDay = d.dataset.sday; salesSel = null; return VIEWS.sales(); }
+    if (f) { salesF = f.dataset.sf; return VIEWS.sales(); }
+    if (t.closest('[data-sale-close]')) { salesSel = null; return VIEWS.sales(); }
+    if (r) { salesSel = +r.dataset.sale; $('sl-detail').innerHTML = detail(os.find(o => o.id === salesSel)); document.querySelectorAll('[data-sale]').forEach(x => x.setAttribute('aria-selected', String(+x.dataset.sale === salesSel))); if (innerWidth < 1100) $('sl-detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    if (t.closest('[data-sale-print]')) { try { window.print(); } catch (err) { toast('Printing is not allowed here. Use Download for Excel.'); } return; }
+    if (t.closest('[data-sale-csv]')) csvDownload(`SOGO sales ${salesDay}.csv`, [['Order','Time','Where','Items','Status','Paid by','Food and drinks','Bottle deposits','Total'], ...list().map(o => [o.id, time(o), where(o), items(o), ST_NAME[o.status] || o.status, o.status === 'paid' ? (PAY_NAME[o.payment_method] || o.payment_method) : '', r2(o.total), r2(o.deposits || 0), r2(o.amount_due ?? o.total)])]);
+  };
+  $('view').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-sale]')) e.target.click(); };
+};
 
 /* ================= Staff, payroll and accounting ================= */
 const r2 = x => Math.round((Number(x) + Number.EPSILON) * 100) / 100;
