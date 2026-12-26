@@ -14,6 +14,7 @@
   <meta name="twitter:title" content="Sadza on the Go (SOGO) — Eastlea, Harare" />
   <meta name="twitter:description" content="Traditional Zimbabwean plates, daily specials &amp; ice-cold drinks in Eastlea, Harare." />
 
+  <script>try{var _s=JSON.parse(localStorage.getItem('sogo_site_settings_v1')||'{}');if(_s['site.motion']!=='off'&&'IntersectionObserver' in window)document.documentElement.classList.add('motion')}catch(e){}</script>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -54,6 +55,24 @@
 body.no-ordering [data-action="add"],body.no-ordering [data-action="open-cart"]{display:none!important}
 body.word-edit [data-w]{outline:2px dashed #F57C1F;outline-offset:2px;cursor:text;border-radius:4px}
 body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
+
+/* Motion: only opacity and transform, off for people who ask for less motion, off with the admin switch */
+.scroll-bar{display:none}
+@media (prefers-reduced-motion:no-preference){
+  html.motion .rv{opacity:0;transform:translateY(18px);transition:opacity .5s ease,transform .5s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--i,0) * 55ms)}
+  html.motion .rv.in{opacity:1;transform:none}
+  html.motion .dish-photo-main{transition:opacity .35s ease,transform .6s cubic-bezier(.2,.7,.2,1)}
+  html.motion .dish-photo-main:not(.loaded){opacity:0}
+  @media (hover:hover){html.motion article:hover .dish-photo-main{transform:scale(1.04)}}
+  html.motion button,html.motion a{transition-property:transform,background-color,color,border-color,box-shadow,opacity;transition-duration:.12s}
+  html.motion button:active:not(:disabled),html.motion a:active{transform:scale(.97)}
+  html.motion .pop{animation:sogo-pop .45s ease}
+  @keyframes sogo-pop{0%{transform:scale(1)}35%{transform:scale(1.35)}70%{transform:scale(.92)}100%{transform:scale(1)}}
+  html.motion .hero-slide{overflow:hidden}html.motion .hero-slide.active img{animation:sogo-zoom 9s ease-out both}
+  @keyframes sogo-zoom{from{transform:scale(1.07)}to{transform:scale(1)}}
+  @supports (animation-timeline:scroll()){html.motion .scroll-bar{display:block;position:fixed;top:0;left:0;right:0;height:3px;z-index:60;background:linear-gradient(90deg,#E3120B,#F57C1F);transform-origin:0 50%;transform:scaleX(0);animation:sogo-grow linear both;animation-timeline:scroll(root);pointer-events:none}
+    @keyframes sogo-grow{to{transform:scaleX(1)}}}
+}
 </style>
 
   <style>
@@ -106,6 +125,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
 <body class="font-sans antialiased text-espresso bg-bone text-base leading-relaxed pb-24 md:pb-0">
   <div id="scroll-progress" aria-hidden="true"></div>
 
+  <div class="scroll-bar" aria-hidden="true"></div>
   <header class="sticky top-0 z-40 enamel-header">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
       <a href="#top" class="flex items-center gap-2.5 min-w-0 shrink-0">
@@ -568,6 +588,7 @@ body.word-edit [data-w]:hover{background:rgba(245,124,31,.25)}
       const hasRealReviews = $('reviews').dataset.hasReviews === 'true';
       $('reviews').style.display = (g('site.show_reviews') === false || !hasRealReviews) ? 'none' : '';
       document.body.classList.toggle('modern-site', g('site.style') !== 'classic');
+      document.documentElement.classList.toggle('motion', g('site.motion') !== 'off' && 'IntersectionObserver' in window); setTimeout(revealScan, 0);
       if (typeof applyWords === 'function' && settingsReady) applyWords();
       if (settingsReady) { try { renderAll(); } catch (e) {} }
     }
@@ -833,6 +854,20 @@ ${o.pieces}
           ${iconSvg(cat)}<span>${esc(cat)}</span>
         </button>`).join('');
     }
+
+    /* ---------- Motion: reveal on scroll, photo fade-in, basket bounce ---------- */
+    const RV_SEL = ['#specials > div', '#menu h2', '#menu-filters', '#menu-grid > article', '#bar h2', '#bar-grid > *', '#visit h2', '#visit .grid > *', '#reviews article', 'footer > div > *'];
+    let rvIO = null;
+    function revealScan() {
+      document.querySelectorAll('.dish-photo-main').forEach(im => { if (im.complete && im.naturalWidth) im.classList.add('loaded'); });
+      if (!document.documentElement.classList.contains('motion')) { document.querySelectorAll('.dish-photo-main').forEach(im => im.classList.add('loaded')); return; }
+      if (!rvIO) rvIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); rvIO.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
+      RV_SEL.forEach(sel => document.querySelectorAll(sel).forEach((el, i) => { if (el.dataset.rv) return; el.dataset.rv = '1'; el.classList.add('rv'); if (/grid/.test(sel)) el.style.setProperty('--i', Math.min(i % 6, 5)); rvIO.observe(el); }));
+    }
+    document.addEventListener('load', e => { if (e.target.classList && e.target.classList.contains('dish-photo-main')) e.target.classList.add('loaded'); }, true);
+    document.addEventListener('error', e => { if (e.target.classList && e.target.classList.contains('dish-photo-main')) e.target.classList.add('loaded'); }, true);
+    setTimeout(() => document.querySelectorAll('.dish-photo-main').forEach(im => im.classList.add('loaded')), 4000);
+    const popBadge = () => ['cart-badge', 'mobile-cart-count'].forEach(id => { const el = $(id); if (!el) return; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); });
     function renderMenu() {
       const grid = $('menu-grid');
       const q = searchQuery.trim().toLowerCase();
@@ -898,11 +933,13 @@ ${o.pieces}
     $('menu-search').addEventListener('input', (e) => { searchQuery = e.target.value; renderMenu(); });
 
     /* ---------- Cart ---------- */
+    { const _m = renderMenu, _b = renderBar; renderMenu = function () { _m.apply(this, arguments); revealScan(); }; renderBar = function () { _b.apply(this, arguments); revealScan(); }; }
     function addToCart(id) {
       const item = items.find(i => i.id === id);
       if (!item || item.status === 'Sold Out') return;
       const existing = cart.find(c => c.id === id);
       if (existing) existing.qty += 1; else cart.push({ id: item.id, name: item.name, price: item.price, qty: 1 });
+      setTimeout(popBadge, 0);
       updateCartUI();
       toast(`${item.name} added to your order`);
     }
