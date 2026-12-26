@@ -293,7 +293,7 @@ const SETTING_DEFAULTS = {
   'business.address': '', 'business.logo_url': '', 'business.area': 'Eastlea, Harare', 'business.maps_link': '', 'business.facebook': '', 'business.instagram': '',
   'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
-  'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
+  'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'security.idle_minutes': 0, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
   'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10,
   'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
@@ -936,7 +936,7 @@ async function enter() {
   try { let st; [cache.menu, cache.materials, cache.suppliers, cache.recipes, st] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes(), api.settings().catch(() => [])]); cache.settings = st; if (!demo) store.set('sogo_lists_v1', cache); }
   catch (e) { const c = !demo && store.get('sogo_lists_v1', null); if (c) { cache = c; toast('Offline: using the menu saved on this device'); } else toast('Could not load: ' + errMsg(e)); }
   S = { ...SETTING_DEFAULTS }; (cache.settings || []).forEach(r => { S[r.key] = r.value; }); applyLook();
-  drawSync(); flush();
+  drawSync(); flush(); idleLast = 0; idleTouch(); store.set('sogo_idle_min', idleMins());
   route();
 }
 $('si-show').onchange = e => { $('si-pass').type = e.target.checked ? 'text' : 'password'; };
@@ -984,6 +984,25 @@ $('signout').addEventListener('click', async () => {
   api = null; staff = null; demo = false; location.hash = ''; showSignin();
 });
 
+/* ================= automatic sign-out when not in use ================= */
+const IDLE_KEY = 'sogo_last_active_v1';
+const idleMins = () => { const v = Number(staff ? S['security.idle_minutes'] : store.get('sogo_idle_min', 0)); return v > 0 ? v : 0; };
+let idleLast = 0;
+function idleTouch() { const n = Date.now(); if (n - idleLast < 3000) return; idleLast = n; try { localStorage.setItem(IDLE_KEY, String(n)); } catch (e) {} idleWarnHide(); }
+function idleWarnHide() { const w = document.getElementById('idle-warn'); if (w) w.remove(); }
+function idleWarnShow(sec) { let w = document.getElementById('idle-warn');
+  if (!w) { w = document.createElement('button'); w.id = 'idle-warn'; w.type = 'button'; w.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:80;background:#141414;color:#fff;border:0;border-radius:14px;padding:14px 20px;font:inherit;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer;max-width:92vw'; w.onclick = () => { idleLast = 0; idleTouch(); }; document.body.appendChild(w); }
+  w.textContent = `Signing out in ${sec} seconds because nobody is using the app. Tap here to stay signed in.`; }
+async function idleSignOut(m) { idleWarnHide(); try { if (sb) await sb.auth.signOut({ scope: 'local' }); } catch (e) {} try { localStorage.removeItem('sogo_me_v1'); } catch (e) {}
+  api = null; staff = null; demo = false; history.replaceState(null, '', location.pathname); showSignin(`Signed out after ${m >= 60 ? m / 60 + ' hour' + (m > 60 ? 's' : '') : m + ' minutes'} without use. Sign in again to carry on.`); }
+function idleCheck() { if (!staff || demo) return; const m = idleMins(); store.set('sogo_idle_min', m); if (!m) { idleWarnHide(); return; }
+  const last = Number(localStorage.getItem(IDLE_KEY)) || Date.now(), left = last + m * 60000 - Date.now();
+  if (left <= 0) { if (navigator.onLine === false) return idleWarnHide(); idleSignOut(m); } else if (left <= 30000) idleWarnShow(Math.ceil(left / 1000)); else idleWarnHide(); }
+['pointerdown','keydown','touchstart','wheel','input'].forEach(ev => addEventListener(ev, () => { if (staff && !document.getElementById('idle-warn')) idleTouch(); }, { passive: true, capture: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
+addEventListener('storage', e => { if (e.key === IDLE_KEY) idleWarnHide(); });
+setInterval(idleCheck, 5000);
+
 /* ================= routing ================= */
 function route() {
   if (!staff) return;
@@ -1005,7 +1024,7 @@ $('nav-q').onkeydown = e => { if (e.key === 'Enter') { const a = $('tabs').query
 $('tabs').onclick = e => { const f = e.target.closest('[data-fold]'); if (f) { const g = f.dataset.fold, cur = getFolded(); setFolded(cur.includes(g) ? cur.filter(x => x !== g) : [...cur, g]); route(); return; }
   if (e.target.closest('a') && navQ) { navQ = ''; $('nav-q').value = ''; } };
 $('nav-foldall').onclick = () => { const named = NAV_GROUPS.map(([g]) => g).filter(Boolean); const cur = getFolded(); setFolded(named.every(g => cur.includes(g)) ? [] : named); route(); };
-if (location.protocol === 'file:') window.__sogoTest = { perms: p => { staff.perms = p; route(); }, drop: k => { staff.perms = (staff.perms || []).filter(x => x !== k); route(); }, set: (k, v) => { S[k] = v; } };
+if (location.protocol === 'file:') window.__sogoTest = { perms: p => { staff.perms = p; route(); }, drop: k => { staff.perms = (staff.perms || []).filter(x => x !== k); route(); }, set: (k, v) => { S[k] = v; }, idle: ago => { demo = false; S['security.idle_minutes'] = 1; localStorage.setItem(IDLE_KEY, String(Date.now() - ago * 1000)); idleCheck(); } };
 const setView = html => { $('view').innerHTML = html; };
 const title = (h, sub, right) => `<div class="view-title"><div>${sub ? `<div class="muted">${sub}</div>` : ''}<h1>${esc(w(h))}</h1></div>${right || ''}</div>`;
 const menuName = id => cache.menu.find(m => m.id === id)?.name || id;
@@ -2353,8 +2372,8 @@ VIEWS.menu = () => {
 
 /* ---------- Admin settings ---------- */
 let adminSec = 'switches';
-const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['payroll','Payroll & tax'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
-const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','alerts','payroll','lists','lock'], look: ['look'], audit: ['audit','backup'] };
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
 const ADMIN_TITLES = { admin: ['What SOGO uses', 'Switch parts of SOGO on or off. Nothing recorded is deleted.'], settings: ['Settings', 'Business details, logo, hours, money, alerts, payroll and tax, lists and the month-end lock'], look: ['Customisation', 'Colours, style and the wording on every screen'], audit: ['Audit log & backup', 'Who changed what, and a copy of everything'] };
 VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.audit = () => VIEWS.admin();
 const SWITCHES = [
@@ -2403,6 +2422,15 @@ VIEWS.admin = async () => {
     $('lg-save').onclick = async () => { if (!lg) return; $('lg-save').disabled = true; $('lg-state').textContent = 'Saving…';
       try { const url = await api.uploadLogo(lg.blob); await save({ 'business.logo_url': url }, 'Logo saved. The website and every till show it now.'); VIEWS.admin(); } catch (err) { $('lg-save').disabled = false; $('lg-state').textContent = 'Not saved: ' + errMsg(err); } };
     if ($('lg-reset')) $('lg-reset').onclick = async () => { await save({ 'business.logo_url': '' }, 'Back to the original SOGO logo'); VIEWS.admin(); };
+  }
+  if (sec === 'security') {
+    const cur = Number(S['security.idle_minutes']) || 0;
+    box(`<form class="card grid" id="f-sec" style="max-width:620px;gap:12px"><h2 style="font-size:24px">Sign out when not in use</h2>
+      <div><label for="sec-idle">Sign people out after the app has not been used for</label><select id="sec-idle">${[[0,'Never'],[5,'5 minutes'],[10,'10 minutes'],[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours']].map(([v, l]) => `<option value="${v}" ${v === cur ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <p class="muted" style="margin:0;font-size:14px">"Not used" means nobody tapped or typed, or the page was left in the background. Half a minute before, the screen warns and anyone can tap to stay signed in. Things already saved are kept, and anything waiting to be sent is sent after the next sign-in. While the internet is off, the till waits until it is back before signing out, so a cashier is never locked out without a connection to sign in again.</p>
+      <p class="muted" style="margin:0;font-size:14px">Also: anyone who goes from the till back to the customer website must sign in again to get back in.</p>
+      <button class="btn">Save</button></form>`);
+    $('f-sec').onsubmit = e => { e.preventDefault(); const v = parseInt($('sec-idle').value, 10) || 0; save({ 'security.idle_minutes': v }, v ? `People will be signed out after ${v >= 60 ? v / 60 + ' hour' + (v > 60 ? 's' : '') : v + ' minutes'} without use` : 'Automatic sign-out is off'); store.set('sogo_idle_min', v); idleTouch(); };
   }
   if (sec === 'payroll') {
     const F = [['payroll.working_days','Working days in a month','For the daily rate (unpaid days, overtime)'],['payroll.hours_per_day','Hours in a working day',''],['payroll.overtime_rate','Overtime pay (times the hourly rate)',''],
@@ -2618,6 +2646,8 @@ async function start() {
     try {
       const { data } = await sb.auth.getSession();
       if (data?.session) {
+        const m = idleMins(), last = Number(localStorage.getItem(IDLE_KEY)) || 0;
+        if (m && last && Date.now() - last > m * 60000 && navigator.onLine !== false) { try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} try { localStorage.removeItem('sogo_me_v1'); } catch (e) {} showSignin(`Signed out after ${m >= 60 ? m / 60 + ' hour' + (m > 60 ? 's' : '') : m + ' minutes'} without use. Sign in again to carry on.`); return; }
         let me = null;
         try { me = await live.me(); if (me?.role) store.set('sogo_me_v1', me); }
         catch (e) { const saved = store.get('sogo_me_v1', null); if (isNetErr(e) && saved?.id === data.session.user.id) me = saved; }
