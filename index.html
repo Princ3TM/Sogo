@@ -1170,7 +1170,7 @@ ${o.pieces}
       switch (action) {
         case 'open-cart': openCart(); break;
         case 'close-cart': closeCart(); break;
-        case 'open-admin': adminIntent = 'staff'; openAdmin(); break;
+        case 'open-admin': if (HOSTED) { location.href = 'till/'; break; } adminIntent = 'staff'; openAdmin(); break;
         case 'close-admin': closeAdmin(); break;
         case 'hero-prev': goToHero(heroIndex - 1); break;
         case 'hero-next': goToHero(heroIndex + 1); break;
