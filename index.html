@@ -707,7 +707,7 @@ ${o.pieces}
       try {
         const { data, error } = await sb.from('menu_items').select('id,sku,name,category,price,description,ingredients,allergens,status,image_url,sort_order,active').eq('active', true).order('sort_order');
         if (error || !Array.isArray(data) || !data.length) return false;
-        items = data.map(fromRow);
+        items = data.filter(r => r.category !== 'Packaging').map(fromRow);
         cacheItems();
         renderAll();
         if (!$('admin-dashboard-view').classList.contains('hidden')) renderAdminList();

@@ -294,7 +294,7 @@ const SETTING_DEFAULTS = {
   'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'security.idle_minutes': 0, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
-  'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
+  'till.packaging': { types: ['takeaway'], items: [{ menu_item_id: 'pk-kaylite', per: 'meal', qty: 1 }, { menu_item_id: 'pk-bag', per: 'order', qty: 1 }] }, 'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10,
   'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
 };
@@ -490,9 +490,13 @@ function makeDemo() {
     ['Maguru & matumbu','meat','kg',null,null,1],['Fish','meat','kg',null,null,1],['Sugar beans','starch','kg'],['Mealie meal','starch','kg','bag',10],['Rice','starch','kg'],['Potatoes (chips)','veg','kg'],['Covo / muriwo','veg','bundle'],
     ['Castle Lite','drink','bottle','crate',24,0,'returnable'],['Carling Black Label','drink','bottle','crate',24,0,'returnable'],["Hunter's Dry",'drink','bottle','case',24,0,'nrb'],['Soft drinks','drink','bottle','case',24,0,'pet'],['Still water 500ml','drink','bottle','case',24,0,'pet'],['House spirits','drink','litre']
   ].map(([name, category, count_by, pack_name, per_pack, kit, cont], i) => ({ id: i + 1, preferred_supplier_id: null, reorder_to: null, name, category, count_by, unit: count_by, pack_name: pack_name || null, per_pack: per_pack || null, kitchen_issue: !!kit, container: cont || 'none', is_returnable_bottle: cont === 'returnable', empty_deposit: cont === 'returnable' ? 0.1 : 0, low_stock_level: count_by === 'bottle' ? 24 : null, active: true }));
+  [['Kaylite container', 0.12], ['Plastic bag', 0.03]].forEach(([name]) => mats.push({ id: mats.length + 1, preferred_supplier_id: null, reorder_to: null, name, category: 'packaging', count_by: 'piece', unit: 'each', pack_name: 'pack', per_pack: 100, kitchen_issue: false, container: 'none', is_returnable_bottle: false, empty_deposit: 0, low_stock_level: 50, active: true }));
+  menu.push({ id: 'pk-kaylite', sku: 'SOGO-PK01', name: 'Kaylite container (takeaway)', category: 'Packaging', price: 0, status: 'Available', sort_order: 900, active: true, description: 'Added by itself to takeaway orders', ingredients: '', allergens: [], image_url: null },
+            { id: 'pk-bag', sku: 'SOGO-PK02', name: 'Plastic bag (takeaway)', category: 'Packaging', price: 0, status: 'Available', sort_order: 910, active: true, description: 'Added by itself to takeaway orders', ingredients: '', allergens: [], image_url: null });
   const M = name => mats.find(m => m.name === name).id;
   const rec = [['sadza-beef','Beef stew cuts',.2],['sadza-beef','Mealie meal',.25],['sadza-beef','Covo / muriwo',.1],['sadza-quarter-chicken','Chicken quarters',1],['sadza-quarter-chicken','Mealie meal',.25],['sadza-quarter-chicken','Covo / muriwo',.1],['sadza-tbone','T-bone steak',1],['sadza-tbone','Mealie meal',.25],['sadza-fish','Fish',.3],['sadza-fish','Mealie meal',.25],['sadza-beans','Sugar beans',.15],['sadza-beans','Mealie meal',.25],['mazondo','Mazondo (cow heels)',.3],['mazondo','Mealie meal',.25],['maguru-nematumbu','Maguru & matumbu',.25],['maguru-nematumbu','Mealie meal',.25],['chicken-chips','Chicken quarters',1],['chicken-chips','Potatoes (chips)',.3],['tbone-chips','T-bone steak',1],['tbone-chips','Potatoes (chips)',.3],['extra-sadza','Mealie meal',.25],['muriwo','Covo / muriwo',.15],['hunters-dry',"Hunter's Dry",1],['castle-lite','Castle Lite',1],['black-label','Carling Black Label',1],['soft-drink','Soft drinks',1],['still-water','Still water 500ml',1],['house-spirit','House spirits',.025]]
     .map(([menu_item_id, m, qty_per_plate]) => ({ menu_item_id, raw_material_id: M(m), qty_per_plate, is_estimate: true }));
+  rec.push({ menu_item_id: 'pk-kaylite', raw_material_id: M('Kaylite container'), qty_per_plate: 1, is_estimate: false }, { menu_item_id: 'pk-bag', raw_material_id: M('Plastic bag'), qty_per_plate: 1, is_estimate: false });
   const sup = [{ id: 1, name: 'The farm (same owner)', kind: 'farm', is_related_party: true, active: true, whatsapp: '0771 111 222', contact_person: 'Farm manager', delivery_days: 'Mon, Thu', supplies: 'Chicken, beef' }, { id: 2, name: 'Butchery', kind: 'butchery', is_related_party: false, active: true, phone: '0242 000 000', supplies: 'T-bone, mazondo, tripe' }, { id: 3, name: 'Delta Beverages', kind: 'beverages', is_related_party: false, active: true, whatsapp: '0772 333 444', contact_person: 'Sales rep', delivery_days: 'Tuesday', supplies: 'Beer, cider, soft drinks' }, { id: 4, name: 'Grocer / market', kind: 'grocer', is_related_party: false, active: true, supplies: 'Mealie meal, rice, veg' }];
   const spays = [];
   let rid = 1, eid = 1, oid = 1040, lid = 1, xid = 1;
@@ -500,7 +504,7 @@ function makeDemo() {
   const R = (d, s, m, qty, cost, code) => receipts.push({ id: rid++, received_on: d, supplier_id: s, raw_material_id: M(m), qty, unit_cost: cost, batch_code: code || null });
   R(Y, 1, 'Chicken quarters', 40, 1.25, 'CH-' + Y.slice(5).replace('-', '')); R(T, 1, 'Chicken quarters', 40, 1.25, 'CH-' + T.slice(5).replace('-', '')); R(Y, 1, 'Beef stew cuts', 15, 6, 'BF-' + Y.slice(5).replace('-', ''));
   R(Y, 2, 'T-bone steak', 12, 3.75, 'TB-' + Y.slice(5).replace('-', '')); R(Y, 2, 'Mazondo (cow heels)', 8, 4); R(Y, 2, 'Maguru & matumbu', 6, 3.5); R(Y, 4, 'Mealie meal', 40, 0.9); R(Y, 4, 'Covo / muriwo', 20, 0.3); R(Y, 4, 'Potatoes (chips)', 10, 0.8); R(Y, 4, 'Sugar beans', 5, 2);
-  R(Y, 3, 'Castle Lite', 96, 1); R(addDays(Y, -7), 3, 'Castle Lite', 48, 0.9); receipts.forEach(r => { if (r.supplier_id === 1 || r.supplier_id === 3) r.on_account = true; }); R(Y, 3, 'Carling Black Label', 48, 1); R(Y, 3, "Hunter's Dry", 24, 1.4); R(Y, 3, 'Soft drinks', 48, 0.5); R(Y, 3, 'Still water 500ml', 24, 0.35);
+  R(Y, 3, 'Castle Lite', 96, 1); R(addDays(Y, -3), 4, 'Kaylite container', 200, 0.12); R(addDays(Y, -3), 4, 'Plastic bag', 500, 0.03); R(addDays(Y, -7), 3, 'Castle Lite', 48, 0.9); receipts.forEach(r => { if (r.supplier_id === 1 || r.supplier_id === 3) r.on_account = true; }); R(Y, 3, 'Carling Black Label', 48, 1); R(Y, 3, "Hunter's Dry", 24, 1.4); R(Y, 3, 'Soft drinks', 48, 0.5); R(Y, 3, 'Still water 500ml', 24, 0.35);
   const ev = (d, m, kind, qty, note) => ({ id: eid++, happened_on: d, raw_material_id: M(m), kind, qty, note: note || null, photo_path: kind === 'flat_pending' ? 'demo.jpg' : null });
   const events = [
     ev(Y, 'Beef stew cuts', 'waste', 0.2, 'Went off in the fridge'), ev(Y, 'Castle Lite', 'flat_pending', 2, 'Flat on delivery'),
@@ -1069,6 +1073,7 @@ VIEWS.till = () => {
         <div><label for="t-table">Table / name</label><input id="t-table" maxlength="40" placeholder="Table 4"></div>
       </div>
       <div id="t-lines"></div>
+      <div id="t-pack"></div>
       <div><label for="t-note">Kitchen note</label><input id="t-note" maxlength="300" placeholder="No chilli, extra muriwo"></div>
       <div class="row hidden" id="t-dep-row" style="justify-content:space-between"><span>Bottle deposit <span class="muted" style="font-size:13px">(paid back when the bottle returns)</span></span><b class="num" id="t-dep">$0.00</b></div>
       <div class="row" style="justify-content:space-between;font-size:20px"><b>Total</b><b class="num" id="t-total">$0.00</b></div>
@@ -1086,7 +1091,7 @@ VIEWS.till = () => {
   <button class="orderbar" id="t-bar" type="button"><span id="t-bar-n">No items</span><span class="num" id="t-bar-total">$0.00</span></button>`);
   $('t-bar').onclick = () => document.querySelector('.ticket').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   $('t-channel').value = ticket.channel; $('t-table').value = ticket.table; $('t-note').value = ticket.note;
-  $('t-channel').onchange = e => ticket.channel = e.target.value;
+  $('t-channel').onchange = e => { ticket.channel = e.target.value; drawTicket(); };
   $('t-table').oninput = e => ticket.table = e.target.value;
   $('t-note').oninput = e => ticket.note = e.target.value;
   $('till-cats').onclick = e => { const b = e.target.closest('[data-cat]'); if (!b) return; tillCat = b.dataset.cat; document.querySelectorAll('#till-cats button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawTiles(); };
@@ -1101,11 +1106,18 @@ VIEWS.till = () => {
   drawTiles(); drawTicket();
 };
 function drawTiles() {
-  const items = cache.menu.filter(m => m.active && (tillCat === 'All' || m.category === tillCat));
+  const items = cache.menu.filter(m => m.active && !isPack(m) && (tillCat === 'All' || m.category === tillCat));
   $('till-tiles').innerHTML = items.map(m => `<button class="tile ${isDrinkCat(m.category) ? 'drink' : ''}" data-add="${esc(m.id)}" ${m.status === 'Sold Out' ? 'disabled' : ''}><b>${esc(m.name)}</b><span class="row" style="justify-content:space-between;width:100%"><span class="num">${money(m.price)}</span>${m.status !== 'Available' ? `<span class="pill ${m.status === 'Sold Out' ? 'bad' : 'warn'}" style="font-size:11px">${esc(m.status)}</span>` : ''}</span></button>`).join('') || '<p class="muted">Nothing in this group.</p>';
   $('till-tiles').onclick = e => { const b = e.target.closest('[data-add]'); if (!b) return; const l = ticket.lines.find(x => x.menu_item_id === b.dataset.add); if (l) l.qty++; else ticket.lines.push({ menu_item_id: b.dataset.add, qty: 1, takeaway: false }); drawTicket(); };
 }
-const ticketTotal = () => ticket.lines.reduce((s, l) => s + l.qty * (cache.menu.find(m => m.id === l.menu_item_id)?.price || 0), 0);
+const isPack = m => !!m && m.category === 'Packaging';
+const PACK_PER = { meal: 'each meal', drink: 'each drink', order: 'each order' };
+const packCfg = () => { const c = S['till.packaging'] || {}; return { types: Array.isArray(c.types) ? c.types : [], items: (Array.isArray(c.items) ? c.items : []).filter(x => cache.menu.some(m => m.id === x.menu_item_id && m.active && isPack(m))) }; };
+const packLines = () => { if (ticket.noPack) return []; const c = packCfg(); if (!c.types.includes(ticket.channel)) return [];
+  let meals = 0, drinks = 0; ticket.lines.forEach(l => { const m = cache.menu.find(x => x.id === l.menu_item_id); if (!m || isPack(m)) return; if (isDrinkCat(m.category)) drinks += l.qty; else meals += l.qty; });
+  if (!meals && !drinks) return [];
+  return c.items.map(x => { const n = Math.max(0, Math.round(Number(x.qty) || 1)); return { menu_item_id: x.menu_item_id, qty: x.per === 'order' ? n : x.per === 'drink' ? drinks * n : meals * n }; }).filter(l => l.qty > 0); };
+const ticketTotal = () => [...ticket.lines, ...packLines()].reduce((s, l) => s + l.qty * (cache.menu.find(m => m.id === l.menu_item_id)?.price || 0), 0);
 const retMats = () => cache.materials.filter(m => m.is_returnable_bottle && m.active !== false);
 const retMat = id => { const r = cache.recipes.find(r => r.menu_item_id === id && mat(r.raw_material_id)?.is_returnable_bottle); return r ? mat(r.raw_material_id) : null; };
 const ticketDeposit = () => ticket.lines.reduce((s, l) => s + (l.bottles === 'deposit' ? l.qty * Number(retMat(l.menu_item_id)?.empty_deposit || 0) : 0), 0);
@@ -1118,6 +1130,11 @@ function drawTicket() {
       ${ret(m.id) ? `<label for="tb-${i}" class="hidden">Bottles for ${esc(m.name)}</label><select id="tb-${i}" data-take="${i}" style="margin-top:4px;min-height:40px;font-size:14px">${Object.entries(BOTTLES).filter(([k]) => k !== 'deposit' || on('feature.bottle_deposits')).map(([k, v]) => `<option value="${k}" ${(l.bottles || 'here') === k ? 'selected' : ''}>${v}${k === 'deposit' ? ` (+${money(Number(retMat(m.id).empty_deposit || 0))} each)` : ''}</option>`).join('')}</select>${l.bottles === 'none' ? '<div class="pill bad" style="margin-top:4px;font-size:12px">Bottles will show as missing</div>' : ''}` : ''}</div>
       <div class="qty"><button data-dec="${i}" aria-label="One less ${esc(m.name)}">−</button><b class="num">${l.qty}</b><button data-inc="${i}" aria-label="One more ${esc(m.name)}">+</button></div></div>`;
   }).join('') : '<p class="muted" style="margin:6px 0">Tap dishes and drinks to add them.</p>';
+  const pl = packLines(), pc = packCfg(), packOn = pc.types.includes(ticket.channel) && ticket.lines.length;
+  $('t-pack').innerHTML = packOn ? `<div style="border:1px dashed var(--line);border-radius:12px;padding:8px 10px;display:grid;gap:4px"><b style="font-size:14px">Takeaway packaging</b>
+    ${pl.map(l => { const m = cache.menu.find(x => x.id === l.menu_item_id); return `<div class="row" style="justify-content:space-between;font-size:14px"><span>${l.qty}× ${esc(m.name.replace(/\s*\(takeaway\)$/i, ''))}</span><span class="num">${Number(m.price) ? money(l.qty * m.price) : 'free'}</span></div>`; }).join('')}
+    <label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:500;font-size:14px"><input type="checkbox" id="t-nopack" ${ticket.noPack ? 'checked' : ''} style="width:20px;min-height:20px">No packaging (customer has their own)</label></div>` : '';
+  if ($('t-nopack')) $('t-nopack').onchange = e => { ticket.noPack = e.target.checked; drawTicket(); };
   const dep = ticketDeposit(); $('t-dep-row').classList.toggle('hidden', !dep); $('t-dep').textContent = money(dep);
   $('t-total').textContent = money(ticketTotal() + dep);
   const cnt = ticket.lines.reduce((a, l) => a + l.qty, 0);
@@ -1130,7 +1147,8 @@ function drawTicket() {
   $('t-lines').onchange = e => { const t = e.target.closest('[data-take]'); if (t) { ticket.lines[t.dataset.take].bottles = t.value; drawTicket(); } };
 }
 const ticketPayload = status => ({ channel: ticket.channel, table_label: ticket.table.trim(), note: ticket.note.trim(), status, business_date: today(),
-  lines: ticket.lines.map(l => { const b = l.bottles || 'here'; return { menu_item_id: l.menu_item_id, qty: l.qty, takeaway_bottles: b === 'here' ? 0 : l.qty, swapped_empties: b === 'swap' ? l.qty : 0, deposit_bottles: b === 'deposit' ? l.qty : 0 }; }) });
+  lines: [...ticket.lines.map(l => { const b = l.bottles || 'here'; return { menu_item_id: l.menu_item_id, qty: l.qty, takeaway_bottles: b === 'here' ? 0 : l.qty, swapped_empties: b === 'swap' ? l.qty : 0, deposit_bottles: b === 'deposit' ? l.qty : 0 }; }),
+    ...packLines().map(l => ({ menu_item_id: l.menu_item_id, qty: l.qty, takeaway_bottles: 0, swapped_empties: 0, deposit_bottles: 0 }))] });
 async function submitTicket(status, pay) { // returns { id } or { kept }
   if (!ticket.lines.length) { toast('Add something first'); return null; }
   try {
@@ -1228,7 +1246,7 @@ const shrinkPhoto = file => new Promise((res, rej) => {
 });
 
 /* ---------- Stock ---------- */
-const catsFor = () => staff.role === 'kitchen' ? ['meat','starch','veg','other'] : staff.role === 'bar' ? ['drink'] : ['meat','starch','veg','drink','other'];
+const catsFor = () => staff.role === 'kitchen' ? ['meat','starch','veg','packaging','other'] : staff.role === 'bar' ? ['drink'] : ['meat','starch','veg','drink','packaging','other'];
 VIEWS.stock = async () => {
   setView(title('Fridge & stock', 'Deliveries in, less what went to the kitchen or was sold') + '<p class="muted">Loading…</p>');
   let st = [], bt = [];
@@ -1828,7 +1846,7 @@ VIEWS.items = async () => {
   const lastBuy = id => ph.find(p => p.raw_material_id === id);
   const sold7 = id => sales.filter(x => x.menu_item_id === id).reduce((a, x) => a + Number(x.sold_qty || 0), 0);
   const rows = [];
-  cache.menu.forEach(m => { const lines = cache.recipes.filter(r => r.menu_item_id === m.id);
+  cache.menu.filter(m => !isPack(m)).forEach(m => { const lines = cache.recipes.filter(r => r.menu_item_id === m.id);
     const cost = lines.length && lines.every(l => avg(l.raw_material_id) != null) ? lines.reduce((a, l) => a + Number(l.qty_per_plate) * avg(l.raw_material_id), 0) : null;
     const can = lines.length && lines.every(l => left(l.raw_material_id) != null) ? Math.max(0, Math.floor(Math.min(...lines.map(l => left(l.raw_material_id) / Number(l.qty_per_plate))) + 1e-9)) : null;
     const drink = isDrinkCat(m.category);
@@ -1868,7 +1886,9 @@ VIEWS.items = async () => {
   const detail = () => { const box = $('items-detail'); const r = rows.find(x => x.key === itemsF.sel); if (!r) { box.innerHTML = '<div class="card muted">Tap an item to see its details.</div>'; return; }
     const rm = r.kind === 'stock' ? r.ref : null, m = r.kind === 'stock' ? null : r.ref;
     const fields = [];
-    if (m) { fields.push(['Type', KIND[r.kind]], ['Group', m.category], ['On the menu', m.active === false ? 'No' : (m.status || 'Available')]); if (P) fields.push(['Selling price', money(r.price)]); if (C) fields.push([r.kind === 'drink' ? 'Cost per drink' : 'Cost per plate', r.cost != null ? money(r.cost) : 'Not known yet']); if (P && C && pct(r) != null) fields.push(['Profit per sale', `${money(r.price - r.cost)} (${pct(r)}%)`]); if (K && r.left != null) fields.push([r.kind === 'drink' ? 'Left to sell' : 'Plates we can still make', n2(r.left)]); fields.push(['Sold in the last 7 days', String(r.sold)]); }
+    if (m) { fields.push(['Type', KIND[r.kind]], ['Group', m.category], ['On the menu', m.active === false ? 'No' : (m.status || 'Available')]); if (P) fields.push(['Selling price', money(r.price)]); if (C) fields.push([r.kind === 'drink' ? 'Cost per drink' : 'Cost per plate', r.cost != null ? money(r.cost) : 'Not known yet']); if (P && C && pct(r) != null) fields.push(['Profit per sale', `${money(r.price - r.cost)} (${pct(r)}%)`]);
+      if (C && r.cost != null) { const pk = packCfg(), per = pk.items.filter(x => x.per === (r.kind === 'drink' ? 'drink' : 'meal')); if (per.length && pk.types.length) { let pcost = 0, pprice = 0; per.forEach(x => { const pm = cache.menu.find(k => k.id === x.menu_item_id); cache.recipes.filter(l => l.menu_item_id === x.menu_item_id).forEach(l => { pcost += (Number(x.qty) || 1) * Number(l.qty_per_plate) * (avg(l.raw_material_id) || 0); }); pprice += (Number(x.qty) || 1) * Number(pm?.price || 0); });
+        fields.push([r.kind === 'drink' ? 'Cost per drink, takeaway' : 'Cost per plate, takeaway', `${money(r.cost + pcost)} (packaging ${money(pcost)}${pprice ? `, customer pays ${money(pprice)} for it` : ''})`]); if (P && r.price > 0) fields.push(['Profit per takeaway sale', `${money(r.price + pprice - r.cost - pcost)} (${Math.round((r.price + pprice - r.cost - pcost) / (r.price + pprice) * 100)}%)`]); } } if (K && r.left != null) fields.push([r.kind === 'drink' ? 'Left to sell' : 'Plates we can still make', n2(r.left)]); fields.push(['Sold in the last 7 days', String(r.sold)]); }
     else { const sp = cache.suppliers.find(x => x.id === rm.preferred_supplier_id); fields.push(['Type', 'Stock item'], ['Group', rm.category], ['Counted in', ul(rm.count_by)], ['Arrives as', rm.pack_name && rm.per_pack ? `${rm.pack_name} of ${n2(rm.per_pack)}` : 'Single units'], ['Usual supplier', sp ? sp.name : r.last?.supplier || 'Last one used']);
       if (K) fields.push(['Left now', r.left != null ? `${n2(r.left)} ${ul(rm.count_by)}` : '—'], ['Low alert at', rm.low_stock_level != null ? n2(rm.low_stock_level) : 'Not set'], ['Order up to', rm.reorder_to != null ? n2(rm.reorder_to) : 'Not set']);
       if (C) { fields.push(['Average cost', r.cost != null ? `${money(r.cost)} per ${ul(rm.count_by).replace(/s$/, '')}` : 'No deliveries yet']); if (r.last) fields.push(['Last bought', `${money(r.last.unit_cost)} from ${r.last.supplier}, ${fmtDate(r.last.received_on)}${r.last.change_pct ? ` (${r.last.change_pct > 0 ? '+' : ''}${r.last.change_pct}%)` : ''}`]); if (K && r.value != null) fields.push(['Stock value', money(r.value)]); }
@@ -2007,7 +2027,7 @@ VIEWS.stocktake = async () => {
   try { [st, costs, takes] = await Promise.all([api.stock(), api.matCosts(), api.stockTakes()]); } catch (e) { setView(title('Stock take') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
   const cats = catsFor(); st = st.filter(s => cats.includes(s.category));
   const cost = id => Number(costs.find(c => c.raw_material_id === id)?.avg_unit_cost || 0);
-  const groups = [['meat','Meat (fridge)'],['starch','Starch & store room'],['veg','Vegetables'],['drink','Drinks'],['other','Other']].filter(([k]) => st.some(s => s.category === k));
+  const groups = [['meat','Meat (fridge)'],['starch','Starch & store room'],['veg','Vegetables'],['drink','Drinks'],['packaging','Takeaway packaging'],['other','Other']].filter(([k]) => st.some(s => s.category === k));
   setView(title('Stock take', sub) + `
   <form class="card" id="f-take" style="margin-bottom:16px">
     ${canDo('see_stock') ? '' : '<p style="margin:0 0 8px"><b>Blind count:</b> count what is really there. The system figure is hidden from you on purpose.</p>'}<p class="muted" style="margin:0 0 8px">Count each item and type the number. Leave an item blank if you did not count it. Meat already in the pots is counted under <a href="#kitchen">Kitchen</a>.</p>
@@ -2326,7 +2346,7 @@ VIEWS.menu = () => {
       <button class="btn">Add</button></form>
     <form class="card grid" id="f-newmat"><h2 style="font-size:24px">Add a stock item</h2>
       <div><label for="nm-name">Name</label><input id="nm-name" maxlength="60" placeholder="Goat meat"></div>
-      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="nm-cat">Kind</label><select id="nm-cat"><option value="meat">Meat</option><option value="starch">Starch</option><option value="veg">Vegetables</option><option value="drink">Drink</option><option value="other">Other</option></select></div><div><label for="nm-unit">Counted in</label><select id="nm-unit">${units.map(u => `<option value="${u}">${esc(ul(u))}</option>`).join('')}</select></div></div>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="nm-cat">Kind</label><select id="nm-cat"><option value="meat">Meat</option><option value="starch">Starch</option><option value="veg">Vegetables</option><option value="packaging">Takeaway packaging</option><option value="drink">Drink</option><option value="other">Other</option></select></div><div><label for="nm-unit">Counted in</label><select id="nm-unit">${units.map(u => `<option value="${u}">${esc(ul(u))}</option>`).join('')}</select></div></div>
       <button class="btn">Add</button></form>
   </div>
   <div class="grid">${cache.menu.map(m => {
@@ -2372,8 +2392,8 @@ VIEWS.menu = () => {
 
 /* ---------- Admin settings ---------- */
 let adminSec = 'switches';
-const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
-const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['packaging','Takeaway packaging'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','packaging','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
 const ADMIN_TITLES = { admin: ['What SOGO uses', 'Switch parts of SOGO on or off. Nothing recorded is deleted.'], settings: ['Settings', 'Business details, logo, hours, money, alerts, payroll and tax, lists and the month-end lock'], look: ['Customisation', 'Colours, style and the wording on every screen'], audit: ['Audit log & backup', 'Who changed what, and a copy of everything'] };
 VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.audit = () => VIEWS.admin();
 const SWITCHES = [
@@ -2422,6 +2442,37 @@ VIEWS.admin = async () => {
     $('lg-save').onclick = async () => { if (!lg) return; $('lg-save').disabled = true; $('lg-state').textContent = 'Saving…';
       try { const url = await api.uploadLogo(lg.blob); await save({ 'business.logo_url': url }, 'Logo saved. The website and every till show it now.'); VIEWS.admin(); } catch (err) { $('lg-save').disabled = false; $('lg-state').textContent = 'Not saved: ' + errMsg(err); } };
     if ($('lg-reset')) $('lg-reset').onclick = async () => { await save({ 'business.logo_url': '' }, 'Back to the original SOGO logo'); VIEWS.admin(); };
+  }
+  if (sec === 'packaging') {
+    const c = packCfg(), packs = cache.menu.filter(isPack); let costs = []; if (canDo('see_costs')) { try { costs = await api.matCosts(); } catch (e) {} }
+    const matOf = id => { const l = cache.recipes.find(r => r.menu_item_id === id); return l ? mat(l.raw_material_id) : null; };
+    const costOf = id => { const m = matOf(id); const v = m && costs.find(k => k.raw_material_id === m.id)?.avg_unit_cost; return v == null ? null : Number(v); };
+    const row = (x = {}) => `<tr data-pk><td><select data-pk-item aria-label="Packaging item" style="min-width:170px">${packs.map(m => `<option value="${esc(m.id)}" ${m.id === x.menu_item_id ? 'selected' : ''}>${esc(m.name.replace(/\s*\(takeaway\)$/i, ''))}</option>`).join('')}</select></td>
+      <td class="r"><input data-pk-qty type="number" min="1" max="20" step="1" value="${x.qty || 1}" aria-label="How many" style="max-width:70px;text-align:right"></td>
+      <td><select data-pk-per aria-label="For each">${Object.entries(PACK_PER).map(([k, l]) => `<option value="${k}" ${k === (x.per || 'meal') ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+      <td class="r"><input data-pk-price type="number" min="0" step="0.01" value="${Number(cache.menu.find(m => m.id === x.menu_item_id)?.price || 0) || ''}" placeholder="Free" aria-label="Charge the customer" style="max-width:90px;text-align:right"></td>
+      ${canDo('see_costs') ? `<td class="r num muted">${costOf(x.menu_item_id) == null ? '—' : money(costOf(x.menu_item_id))}</td>` : ''}<td><button type="button" class="btn small ghost" data-pk-del aria-label="Remove">×</button></td></tr>`;
+    box(`<form class="card grid" id="f-pack" style="max-width:860px;gap:12px"><h2 style="font-size:24px">Packaging added to takeaway orders</h2>
+      <p class="muted" style="margin:0;font-size:14px">When the till order type is one of these, the packaging is added to the order by itself. It comes off stock and its cost is counted in the cost of the meal. Charge the customer for it, or leave the charge empty to give it free.</p>
+      <div><b>Add packaging for</b><div class="row" style="gap:16px;flex-wrap:wrap;margin-top:6px">${Object.entries(TYPE_NAME).map(([k, l]) => `<label style="display:flex;gap:6px;align-items:center;font-weight:500;margin:0"><input type="checkbox" data-pk-type="${k}" ${c.types.includes(k) ? 'checked' : ''} style="width:22px;min-height:22px">${esc(l)}</label>`).join('')}</div></div>
+      <div class="scroll"><table><thead><tr><th>Packaging</th><th class="r">How many</th><th>For</th><th class="r">Customer pays ($ each)</th>${canDo('see_costs') ? '<th class="r">Costs us (each)</th>' : ''}<th></th></tr></thead><tbody id="pk-rows">${(c.items.length ? c.items : []).map(row).join('')}</tbody></table></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn small ghost" data-pk-add ${packs.length ? '' : 'disabled'}>Add a line</button></div>
+      <button class="btn">Save</button></form>
+      <form class="card grid" id="f-newpack" style="max-width:860px;margin-top:14px;gap:8px"><h2 style="font-size:20px">New kind of packaging</h2><p class="muted" style="margin:0;font-size:14px">For example a foil container, a cup or a straw. It is added as a stock item too, so deliveries and stock takes include it.</p>
+        <div class="row" style="gap:8px;flex-wrap:wrap;align-items:end"><div style="flex:1 1 220px"><label for="np-name">Name</label><input id="np-name" maxlength="50" placeholder="Foil container"></div><button class="btn ghost">Add packaging</button></div></form>`);
+    $('view').onclick = e => { adminNav(e); if (e.target.closest('[data-pk-add]')) $('pk-rows').insertAdjacentHTML('beforeend', row({})); const d = e.target.closest('[data-pk-del]'); if (d) d.closest('tr').remove(); };
+    $('f-pack').onsubmit = async e => { e.preventDefault(); const types = [...document.querySelectorAll('[data-pk-type]:checked')].map(i => i.dataset.pkType); const items = [], prices = {}; let bad = '';
+      document.querySelectorAll('[data-pk]').forEach(r => { const id = r.querySelector('[data-pk-item]').value, q = parseInt(r.querySelector('[data-pk-qty]').value, 10), pr = r.querySelector('[data-pk-price]').value === '' ? 0 : Math.round(parseFloat(r.querySelector('[data-pk-price]').value) * 100) / 100;
+        if (!(q >= 1 && q <= 20)) bad = 'How many must be between 1 and 20'; if (!(pr >= 0)) bad = 'The charge must be 0 or more'; items.push({ menu_item_id: id, per: r.querySelector('[data-pk-per]').value, qty: q }); prices[id] = pr; });
+      if (bad) return toast(bad);
+      try { for (const [id, pr] of Object.entries(prices)) { const m = cache.menu.find(x => x.id === id); if (m && Number(m.price) !== pr) { await api.updateMenu(id, { price: pr }); m.price = pr; } } } catch (err) { return toast('Charge not saved: ' + errMsg(err)); }
+      await save({ 'till.packaging': { types, items } }, types.length && items.length ? 'Saved. Takeaway orders get the packaging by themselves.' : 'Saved. No packaging is added.'); };
+    $('f-newpack').onsubmit = async e => { e.preventDefault(); const name = $('np-name').value.trim(); if (name.length < 2) return toast('Fill in the name');
+      const id = 'pk-' + name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40); if (cache.menu.some(m => m.id === id)) return toast('That packaging already exists');
+      try { const rm = await api.addMaterial({ name, category: 'packaging', count_by: 'piece', unit: 'each', kitchen_issue: false, container: 'none', pack_name: 'pack', per_pack: 100 }); addOnce(cache.materials, rm);
+        const mi = await api.addMenuItem({ id, sku: 'SOGO-' + id.slice(3, 15).toUpperCase(), name: `${name} (takeaway)`, category: 'Packaging', price: 0, description: 'Added by itself to takeaway orders', ingredients: '', allergens: [], status: 'Available', sort_order: 950, active: true }); addOnce(cache.menu, mi);
+        const rl = await api.addRecipeLine({ menu_item_id: id, raw_material_id: rm.id, qty_per_plate: 1, is_estimate: false }); addOnce(cache.recipes, rl);
+        toast(`${name} added. Add a line for it above, then save.`); VIEWS.admin(); } catch (err) { toast('Not added: ' + errMsg(err)); } };
   }
   if (sec === 'security') {
     const cur = Number(S['security.idle_minutes']) || 0;
