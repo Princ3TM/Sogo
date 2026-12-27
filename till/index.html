@@ -102,6 +102,19 @@ body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,trans
 .rcpt-prev{background:#fff;border:1px dashed #bbb;border-radius:8px;padding:10px;font:12px/1.35 'Courier New',ui-monospace,monospace;white-space:pre;overflow:auto;max-height:46vh;color:#111;width:fit-content;max-width:100%;margin-inline:auto}
 .apv-card{width:min(340px,100%);border:2px solid var(--deep);border-radius:16px;padding:14px;display:grid;gap:6px;justify-items:center;text-align:center;background:#fff}
 
+/* dashboard motion (back office only, SOGO colours): cards rise in one after another, bars grow, rings fill, numbers count up */
+@media (prefers-reduced-motion:no-preference){
+  body.dash .sm-in{animation:sm-rise .42s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+  @keyframes sm-rise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+  body.dash .sm-vbar{transform-origin:50% 100%;animation:sm-vgrow .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+  @keyframes sm-vgrow{from{transform:scaleY(0)}to{transform:none}}
+  body.dash .sm-hbar{transform-origin:0 50%;animation:sm-hgrow .6s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
+  @keyframes sm-hgrow{from{transform:scaleX(0)}to{transform:none}}
+  @media (hover:hover){body.dash .sm-stat{transition:transform .18s ease,box-shadow .18s ease}body.dash .sm-stat:hover{transform:translateY(-3px);box-shadow:0 2px 4px rgba(20,20,20,.06),0 18px 36px -18px rgba(20,20,20,.38)}}
+  body.dash #tabs{position:relative}body.dash #tabs a{position:relative;z-index:1}
+  body.dash #tabs.gliding a[aria-current=page]{background:transparent;box-shadow:none}
+  .nav-glide{position:absolute;z-index:0;background:#fff;border-radius:10px;box-shadow:0 6px 16px -8px rgba(0,0,0,.45);pointer-events:none}
+}
 /* till motion: short, opacity and transform only */
 @media (prefers-reduced-motion:no-preference){
   body.motion #view>*{animation:till-in .2s ease-out both}body.motion #view>*:nth-child(2){animation-delay:.03s}body.motion #view>*:nth-child(3){animation-delay:.06s}
@@ -367,7 +380,7 @@ const on = k => S[k] !== false;
 const w = t => t;
 const ACCENTS = { sogo: ['SOGO red and flame', '#E3120B', '#A10D07', '#141414'], cobalt: ['Cobalt blue', '#2448B8', '#1A3592', '#10266A'], green: ['Forest green', '#1F7A45', '#17603A', '#0D3F26'], maroon: ['Maroon', '#9B2335', '#7C1B2A', '#4F111B'], orange: ['Burnt orange', '#B9531A', '#964214', '#5C280C'], charcoal: ['Charcoal', '#3A3F47', '#2A2E34', '#17191E'] };
 function applyLook() { applyLogo(S['business.logo_url']); const a = ACCENTS[S['look.accent']] || ACCENTS.sogo; const r = document.documentElement.style; r.setProperty('--cobalt', a[1]); r.setProperty('--cobalt-d', a[2]); r.setProperty('--deep', a[3]);
-  const modern = S['look.style'] !== 'classic'; document.body.classList.toggle('modern', modern); document.body.classList.toggle('motion', S['look.motion'] !== 'off'); try { localStorage.setItem('sogo_style', modern ? 'modern' : 'classic'); } catch (e) {} applyWording(); }
+  const modern = S['look.style'] !== 'classic'; document.body.classList.toggle('modern', modern); document.body.classList.toggle('motion', S['look.motion'] !== 'off'); document.body.classList.toggle('dash', S['look.motion'] !== 'off' && S['look.dash_motion'] !== 'off'); try { localStorage.setItem('sogo_style', modern ? 'modern' : 'classic'); } catch (e) {} applyWording(); }
 /* ---- wording the admin can change on any page (Farm ERP style) ---- */
 const WORD_SEL = 'h1,h2,h3,label,th,nav.tabs a .nl,.view-title .muted,summary b,p.muted,button.btn,a.btn';
 function applyWording(root) {
@@ -1206,7 +1219,8 @@ function route() {
   document.body.classList.toggle('no-costs', !canDo('see_costs')); document.body.classList.toggle('no-stock', !canDo('see_stock'));
   const tabs = myTabs(); let id = location.hash.slice(1);
   if (!tabs.find(t => t.id === id)) id = tabs[0].id;
-  renderNav(id, tabs); openMenu(false);
+  const prevA = document.querySelector('#tabs a[aria-current=page]'), prevR = prevA ? prevA.getBoundingClientRect() : null;
+  smScreen = id; renderNav(id, tabs); openMenu(false); smGlide(prevR);
   VIEWS[id]();
 }
 addEventListener('hashchange', route);
@@ -2199,9 +2213,43 @@ const setN = k => { const v = Number(S[k]); return Number.isFinite(v) ? v : PAY_
 const payeOn = (taxable, bands) => { const b = [...bands].sort((a, c) => c.over - a.over).find(x => taxable > Number(x.over)); return b ? Math.max(r2(taxable * b.rate / 100 - b.deduct), 0) : 0; };
 const csvDownload = (name, rows) => { const csv = '\ufeff' + rows.map(x => x.map(v => { const s2 = String(v ?? ''); return /[",\n]/.test(s2) ? '"' + s2.replace(/"/g, '""') + '"' : s2; }).join(',')).join('\r\n');
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); };
-function countUp(root) { if (!document.body.classList.contains('motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+function countUp(root) { if (!document.body.classList.contains('motion') || matchMedia('(prefers-reduced-motion: reduce)').matches || smOn()) return;
   root.querySelectorAll('.num').forEach(el => { const t = el.textContent.trim(), m = t.match(/^(−?\$?)([\d,]+(?:\.\d+)?)$/); if (!m) return; const end = parseFloat(m[2].replace(/,/g, '')), dec = (m[2].split('.')[1] || '').length; if (!(end > 0)) return;
     const t0 = performance.now(), dur = 550; const step = now => { const k = Math.min(1, (now - t0) / dur), v = end * (1 - Math.pow(1 - k, 3)); el.textContent = m[1] + v.toFixed(dec); if (k < 1) requestAnimationFrame(step); else el.textContent = t; }; requestAnimationFrame(step); }); }
+/* ---- dashboard motion: runs after a back-office screen is drawn; never on the selling screens ---- */
+const SM_SKIP = new Set(['till', 'orders', 'kitchen', 'bar']);
+let smScreen = '', smLast = '';
+const smOn = () => document.body.classList.contains('dash') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !SM_SKIP.has(smScreen);
+const smFmt = (v, dec) => v.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+function smCount(root) { let n = 0;
+  root.querySelectorAll('.card .num').forEach(el => { if (n >= 16 || el.dataset.cu === '1' || el.children.length) return; const fs = parseFloat(getComputedStyle(el).fontSize); if (fs < 20) return;
+    const t = el.textContent.trim(), m = t.match(/^([−-]?\$?)([\d,]+(?:\.\d+)?)(%?)$/); if (!m) return; const end = parseFloat(m[2].replace(/,/g, '')), dec = (m[2].split('.')[1] || '').length, commas = m[2].includes(','); if (!(end > 0)) return;
+    n++; el.dataset.cu = '1'; el.style.fontVariantNumeric = 'tabular-nums'; const t0 = performance.now(), dur = 650;
+    const step = now => { if (!el.isConnected) return; const k = Math.min(1, (now - t0) / dur), v = end * (1 - Math.pow(1 - k, 3)); el.textContent = m[1] + (commas ? smFmt(v, dec) : v.toFixed(dec)) + m[3]; if (k < 1) requestAnimationFrame(step); else { el.textContent = t; delete el.dataset.cu; } }; requestAnimationFrame(step); }); }
+function smCharts(root) {
+  [...root.querySelectorAll('.ins-bar i')].slice(0, 40).forEach((b, i) => { b.style.setProperty('--d', Math.min(i * 35, 500) + 'ms'); b.classList.remove('sm-vbar'); void b.offsetWidth; b.classList.add('sm-vbar'); });
+  let h = 0; root.querySelectorAll('.card [style*="width:"]').forEach(b => { if (h >= 60) return; const st = b.getAttribute('style') || ''; if (!/width:\s*[\d.]+%/.test(st) || !/background/.test(st)) return; const ht = b.offsetHeight; if (!ht || ht > 16) return;
+    b.style.setProperty('--d', Math.min(h * 30, 450) + 'ms'); h++; b.classList.remove('sm-hbar'); void b.offsetWidth; b.classList.add('sm-hbar'); });
+  root.querySelectorAll('.card svg circle[stroke-dasharray]').forEach((c, i) => { if (!c.animate) return; const to = c.getAttribute('stroke-dasharray'); if (!/^[\d.]+ [\d.]+$/.test(to)) return; const sum = to.split(' ').reduce((a, x) => a + +x, 0);
+    c.animate([{ strokeDasharray: `0 ${sum}` }, { strokeDasharray: to }], { duration: 700, delay: 120 + i * 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }); });
+  root.querySelectorAll('.card svg path[fill=none], .card svg polyline').forEach(p => { const svg = p.ownerSVGElement; if (!svg || svg.getBoundingClientRect().width < 80 || !p.getTotalLength || !p.animate) return; const L = p.getTotalLength(); if (!(L > 40)) return;
+    p.animate([{ strokeDasharray: `${L} ${L}`, strokeDashoffset: L }, { strokeDasharray: `${L} ${L}`, strokeDashoffset: 0 }], { duration: 900, delay: 150, easing: 'ease-out', fill: 'backwards' }); }); }
+let smIO = null;
+function smCards(root) { if (smIO) smIO.disconnect(); const vh = innerHeight; let i = 0;
+  const cards = [...root.querySelectorAll('.card')].filter(c => !c.parentElement.closest('#view .card')).slice(0, 40);
+  smIO = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { smIO.unobserve(e.target); e.target.style.setProperty('--d', '0ms'); e.target.classList.add('sm-in'); } }), { rootMargin: '0px 0px 80px 0px' }) : null;
+  cards.forEach(c => { if (c.querySelector('.num') && c.offsetHeight < 160) c.classList.add('sm-stat'); const r = c.getBoundingClientRect();
+    if (r.top < vh + 20) { c.style.setProperty('--d', Math.min(i++ * 45, 480) + 'ms'); c.classList.add('sm-in'); } else if (smIO) smIO.observe(c); }); }
+function smRun() { const v = $('view'); if (!v || !smOn()) return; const fresh = smScreen !== smLast; smLast = smScreen;
+  if (fresh) smCards(v); smCharts(v); smCount(v); }
+let smQueued = false;
+new MutationObserver(() => { if (smQueued) return; smQueued = true; requestAnimationFrame(() => { smQueued = false; smRun(); }); }).observe($('view'), { childList: true });
+function smGlide(fromRect) { const nav = $('tabs'), a = nav && nav.querySelector('a[aria-current=page]'); if (!fromRect || !a || !document.body.classList.contains('dash') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nr = nav.getBoundingClientRect(), to = a.getBoundingClientRect(); if (!nr.width || !to.width || !fromRect.width || Math.abs(fromRect.top - to.top) > 700 || Math.abs(fromRect.top - to.top) < 2) return;
+  const g = document.createElement('div'); g.className = 'nav-glide'; const top = to.top - nr.top, left = to.left - nr.left; g.style.cssText = `top:${top}px;left:${left}px;width:${to.width}px;height:${to.height}px`;
+  nav.prepend(g); nav.classList.add('gliding');
+  const an = g.animate([{ transform: `translate(${fromRect.left - to.left}px,${fromRect.top - to.top}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  const done = () => { g.remove(); nav.classList.remove('gliding'); }; an.onfinish = done; an.oncancel = done; }
 const stat = (label, v, tone) => `<div class="card"><div class="muted" style="font-size:14px">${esc(label)}</div><div class="num" style="font-family:'Big Shoulders Display',Impact,sans-serif;font-weight:800;font-size:30px;${tone === 'bad' ? 'color:var(--chilli)' : tone === 'good' ? 'color:var(--ok)' : ''}">${typeof v === 'number' ? money(v) : esc(v)}</div></div>`;
 const statRow = items => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;margin-bottom:14px">${items.join('')}</div>`;
 
@@ -3448,7 +3496,8 @@ VIEWS.admin = async () => {
         <p class="muted" style="margin:0;font-size:14px">To change words on the website, open it, tap the lock at the bottom, sign in, and choose Edit website text.</p>${HOSTED ? '<a class="btn ghost" href="../#edit-text">Edit website text</a>' : ''}</section>
       <section class="card grid"><h2 style="font-size:24px">Animations</h2><p class="muted" style="margin:0;font-size:14px">Short, light movements: sections fading in as you scroll, dish photos fading in, the order basket bouncing when something is added, buttons pressing in. Phones set to reduce motion never see them.</p>
         <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-site" ${S['site.motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Animations on the website</label>
-        <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-till" ${S['look.motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Animations in the till and back office</label></section>
+        <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-till" ${S['look.motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Animations in the till and back office</label>
+        <label style="display:flex;gap:10px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" id="mo-dash" ${S['look.dash_motion'] !== 'off' ? 'checked' : ''} style="width:22px;min-height:22px">Moving dashboards: boxes rise in one after another, numbers count up, charts grow (back-office screens only, never the till)</label></section>
       <section class="card grid" style="grid-column:1/-1" id="hero-ed"></section>
       <section class="card grid" style="grid-column:1/-1"><h2 style="font-size:24px">Loading animation</h2><p class="muted" style="margin:0;font-size:14px">What shows while a page is loading. Tap one to choose it.</p>
         <div class="ldr-pick" role="radiogroup" aria-label="Loading animation">${LOADERS.map(([k, l, h]) => `<label><input type="radio" name="ldr" value="${k}" ${(S['look.loader'] || 'pot') === k ? 'checked' : ''}>${loaderHTML('', k)}<span>${l}</span><small>${h}</small></label>`).join('')}</div></section>
@@ -3456,7 +3505,7 @@ VIEWS.admin = async () => {
       <section class="card grid"><h2 style="font-size:24px">Colour</h2><div class="grid" style="gap:8px">${Object.entries(ACCENTS).map(([k, a]) => `<label style="display:flex;gap:10px;align-items:center;font-weight:500;margin:0;min-height:44px"><input type="radio" name="accent" value="${k}" ${S['look.accent'] === k ? 'checked' : ''} style="width:22px;min-height:22px"><span style="width:28px;height:28px;border-radius:8px;background:${a[1]}"></span>${a[0]}</label>`).join('')}</div></section>
       <form class="card grid" id="f-words"><h2 style="font-size:24px">Menu and page names</h2><p class="muted" style="margin:0;font-size:14px">Rename the menu and page names to the words your staff use. Leave empty to keep the original. Everything else: use Edit wording on the page.</p>
         <table><thead><tr><th>Original</th><th>Your wording</th></tr></thead><tbody>${WORDING_KEYS().map(k => `<tr><td>${esc(k)}</td><td><input data-wd="${esc(k)}" maxlength="30" value="${esc(W[k] || '')}" aria-label="New name for ${esc(k)}"></td></tr>`).join('')}</tbody></table><button class="btn">Save wording</button></form></div>`);
-    $('view').onchange = e => { const r = e.target.closest('[name=accent]'), st = e.target.closest('[name=lstyle]'), ld = e.target.closest('[name=ldr]'); if (ld) save({ 'look.loader': ld.value }, 'Loading animation changed'); if (e.target.id === 'mo-site') save({ 'site.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Website animations on' : 'Website animations off'); if (e.target.id === 'mo-till') save({ 'look.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Till animations on' : 'Till animations off'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); if (st) save({ 'look.style': st.value }, 'Style changed'); const ss = e.target.closest('[name=sstyle]'); if (ss) save({ 'site.style': ss.value }, 'Website style changed'); };
+    $('view').onchange = e => { const r = e.target.closest('[name=accent]'), st = e.target.closest('[name=lstyle]'), ld = e.target.closest('[name=ldr]'); if (ld) save({ 'look.loader': ld.value }, 'Loading animation changed'); if (e.target.id === 'mo-site') save({ 'site.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Website animations on' : 'Website animations off'); if (e.target.id === 'mo-till') save({ 'look.motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Till animations on' : 'Till animations off'); if (e.target.id === 'mo-dash') save({ 'look.dash_motion': e.target.checked ? 'on' : 'off' }, e.target.checked ? 'Moving dashboards on' : 'Moving dashboards off'); if (r) save({ 'look.accent': r.value }, 'Colour changed'); if (st) save({ 'look.style': st.value }, 'Style changed'); const ss = e.target.closest('[name=sstyle]'); if (ss) save({ 'site.style': ss.value }, 'Website style changed'); };
     bannerEditor($('hero-ed'), save);
     $('go-edit').onclick = () => { setWordEditing(true); toast('Tap any heading or text to change it'); };
     $('f-words').onsubmit = e => { e.preventDefault(); const o = { ...(S['look.wording'] || {}) }; document.querySelectorAll('[data-wd]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.wd] = v; else delete o[i.dataset.wd]; }); save({ 'look.wording': o }, 'Wording saved').then(() => route()); };
