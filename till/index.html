@@ -2422,8 +2422,28 @@ const isDrinkCat = c => ['Beers & Ciders', 'Soft Drinks & Water', 'Spirits'].inc
 let toastT;
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => t.style.opacity = 0, 2800); }
 const errMsg = e => (e && (e.message || e.error_description)) || 'Something went wrong';
-const UNIT = { kg: 'kg', g: 'g', piece: 'pieces', portion: 'portions', bottle: 'bottles', bundle: 'bundles', litre: 'litres' };
-const ul = u => UNIT[u] || u || '';
+let UNIT = { kg: 'kg', g: 'g', litre: 'litres', piece: 'pieces', portion: 'portions', bottle: 'bottles', bundle: 'bundles' }, UNIT_ALL = { ...UNIT };
+const ul = u => UNIT_ALL[u] || u || '';
+function applyUnits(rows) { if (!Array.isArray(rows) || !rows.length) return; const srt = rows.slice().sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name)); UNIT_ALL = Object.fromEntries(srt.map(r => [r.key, r.name])); UNIT = Object.fromEntries(srt.filter(r => r.active !== false).map(r => [r.key, r.name])); }
+const unitOptions = (sel, canAdd = true) => Object.entries(UNIT).map(([k, l]) => `<option value="${k}" ${k === sel ? 'selected' : ''}>${esc(l)}</option>`).join('') + (sel && !UNIT[sel] && UNIT_ALL[sel] ? `<option value="${sel}" selected>${esc(UNIT_ALL[sel])} (not in use)</option>` : '') + (canAdd && canDo('edit_menu', 'admin_settings') ? '<option value="__newunit">+ Add a new unit…</option>' : '');
+const unitKey = sing => { let k = String(sing).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24); if (!/^[a-z]/.test(k)) k = 'u_' + k; k = k.slice(0, 24) || 'unit'; let n = k, i = 2; while (UNIT_ALL[n]) n = (k.slice(0, 21) + '_' + i++); return n; };
+function addUnitDialog(prefill) { return new Promise(resolve => { let done = false;
+  const box = sheet(`<div class="row" style="justify-content:space-between;align-items:flex-start"><h2 style="font-size:26px">New unit of measure</h2><button class="btn small ghost" data-sheet-x aria-label="Close">✕</button></div>
+    <div><label for="un-name">Name, as shown in lists</label><input id="un-name" maxlength="30" placeholder="e.g. packets" value="${esc(prefill || '')}"></div>
+    <div><label for="un-one">One of them</label><input id="un-one" maxlength="30" placeholder="e.g. packet"></div>
+    <p class="muted" style="margin:0;font-size:14px">Examples: packets / packet, trays / tray, ml / ml, dozen / dozen.</p>
+    <div class="row" style="gap:8px"><button class="btn" data-un-save>Add unit</button><button class="btn ghost" data-sheet-x>Cancel</button></div>`);
+  box._onclose = () => { if (!done) resolve(null); };
+  const nm = box.querySelector('#un-name'), one = box.querySelector('#un-one'); setTimeout(() => nm.focus(), 50);
+  nm.oninput = () => { if (!one.dataset.touched) one.value = nm.value.trim().replace(/(ies)$/i, 'y').replace(/(s)$/i, ''); }; one.oninput = () => { one.dataset.touched = '1'; };
+  box.querySelector('[data-un-save]').onclick = async () => { const name = nm.value.trim(), sing = one.value.trim() || name; if (!name) return toast('Type the name of the unit');
+    if (Object.values(UNIT_ALL).some(v => v.toLowerCase() === name.toLowerCase())) return toast(`"${name}" is already a unit`);
+    try { const row = await api.addUnit({ key: unitKey(sing), name, singular: sing, sort: 100 }); cache.units = [...(cache.units || []), row]; applyUnits(cache.units); done = true; box.close(); toast(`Unit "${name}" added`); resolve(row.key); }
+    catch (err) { toast('Not added: ' + errMsg(err)); } }; }); }
+document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('select')) e.target.dataset.prev = e.target.value; });
+document.addEventListener('change', async e => { const sel = e.target; if (!sel.matches || !sel.matches('select') || sel.value !== '__newunit') return; e.stopImmediatePropagation();
+  const prev = sel.dataset.prev && sel.dataset.prev !== '__newunit' ? sel.dataset.prev : (Object.keys(UNIT)[0] || ''); const key = await addUnitDialog();
+  const cur = key || prev; sel.innerHTML = unitOptions(cur); sel.value = cur; sel.dataset.prev = cur; sel.dispatchEvent(new Event('change', { bubbles: true })); }, true);
 const loginEmail = v => { v = String(v || '').trim(); if (v.includes('@')) return v.toLowerCase(); let d = v.replace(/\D/g, ''); if (d.length === 10 && d[0] === '0') d = '263' + d.slice(1); else if (d.length === 9 && d[0] === '7') d = '263' + d; return d.length >= 9 ? d + '@phone.sogo.invalid' : ''; };
 const showLogin = e => { const m = /^(\d+)@phone\.sogo\.invalid$/.exec(e || ''); return m ? '0' + m[1].slice(3).replace(/(\d{2})(\d{3})(\d+)/, '$1 $2 $3') : (e || ''); };
 const HOSTED = location.protocol === 'https:' && !/claude/.test(location.hostname);
@@ -2548,6 +2568,10 @@ const live = {
   materials: () => q(sb.from('raw_materials').select('*').order('name')),
   suppliers: () => q(sb.from('suppliers').select('*').order('name')),
   recipes: () => q(sb.from('recipe_lines').select('*')),
+  units: () => q(sb.from('units').select('*').order('sort').order('name')),
+  addUnit: row => q(sb.from('units').insert(row).select('*')).then(r => r[0]),
+  updateUnit: (key, patch) => q(sb.from('units').update(patch).eq('key', key).select('key')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
+  removeUnit: key => q(sb.from('units').delete().eq('key', key).select('key')).then(r => { if (!r.length) throw new Error('Not allowed for your role'); }),
   async createOrder(p) { return q(sb.rpc('create_order', { p })); },
   movements: (from, to) => q(sb.from('v_stock_movements').select('*').gte('day', from).lte('day', to).order('day', { ascending: false }).order('created_at', { ascending: false, nullsFirst: false }).limit(500)),
   matCosts: () => q(sb.from('v_material_cost').select('raw_material_id,avg_unit_cost')),
@@ -2819,6 +2843,7 @@ function makeDemo() {
   const osView = s => { const ls = olines.filter(l => l.sheet_id === s.id).map(osLine); return { ...s, lines: ls.length, missing_costs: ls.filter(l => l.qty > 0 && !l.has_cost).length, value: canDo('see_costs') ? ls.reduce((a, l) => a + (l.line_value || 0), 0) : null }; };
   const osEditable = s => s && (['draft','rejected'].includes(s.status) || (s.status === 'submitted' && canDo('approve_opening_stock')));
   const dcChanges = [];
+  const units = [['kg','kg','kg'],['g','g','g'],['litre','litres','litre'],['piece','pieces','piece'],['portion','portions','portion'],['bottle','bottles','bottle'],['bundle','bundles','bundle']].map(([key, name, singular], i) => ({ key, name, singular, active: true, sort: i + 1 }));
   const D = {
     async purchaseOrders() { return pos.map(poView).sort((a, b) => b.id - a.id); },
     async poLines(ids) { return polines.filter(l => ids.includes(l.po_id)).map(polView); },
@@ -2855,6 +2880,10 @@ function makeDemo() {
     async deleteOpening(id) { const i = osheets.findIndex(x => x.id === id && ['draft','rejected'].includes(x.status)); if (i < 0) throw new Error('Only a sheet that has not been sent or approved can be deleted'); osheets.splice(i, 1); for (let k = olines.length - 1; k >= 0; k--) if (olines[k].sheet_id === id) olines.splice(k, 1); },
     async me() { return null; },
     async menu() { return menu; }, async materials() { return mats; }, async suppliers() { return sup; }, async recipes() { return rec; },
+    async units() { return units; },
+    async addUnit(row) { if (!canDo('edit_menu', 'admin_settings')) throw new Error('Not allowed for your role'); if (units.some(u => u.key === row.key || u.name.toLowerCase() === row.name.toLowerCase())) throw new Error('That unit already exists'); const r = { active: true, ...row }; units.push(r); logAudit('units', 'INSERT', row.key, null, { name: row.name }); return r; },
+    async updateUnit(key, patch) { if (!canDo('edit_menu', 'admin_settings')) throw new Error('Not allowed for your role'); const u = units.find(x => x.key === key); if (patch.name && units.some(x => x.key !== key && x.name.toLowerCase() === patch.name.toLowerCase())) throw new Error('That name is already used'); Object.assign(u, patch); },
+    async removeUnit(key) { if (mats.some(m => m.count_by === key)) throw new Error('violates foreign key constraint'); const i = units.findIndex(u => u.key === key); if (i >= 0) units.splice(i, 1); },
     async createOrder(p) {
       const o = { id: oid++, business_date: today(), channel: p.channel, table_label: p.table_label || null, status: p.status || 'open', payment_method: null, cashier: 'demo', created_at: new Date().toISOString(), note: p.note || null,
         lines: p.lines.map(l => { const m = menu.find(x => x.id === l.menu_item_id); if (!m || m.status === 'Sold Out') throw new Error('Item is not on sale'); const ret = depEach(m.id) > 0 || rec.some(x => x.menu_item_id === m.id && mats.find(k => k.id === x.raw_material_id)?.is_returnable_bottle); return { id: lid++, menu_item_id: m.id, qty: l.qty, unit_price: m.price, takeaway_bottles: ret ? l.takeaway_bottles || 0 : 0, swapped_empties: ret ? l.swapped_empties || 0 : 0, deposit_bottles: ret ? l.deposit_bottles || 0 : 0 }; }) };
@@ -3293,7 +3322,7 @@ REC.stockitem = { editPerm: 'edit_menu', drawer: true, title: m => 'Change ' + m
   note: 'Changing "Counted in" does not convert stock already recorded. Count the item again straight after.',
   get rows() { return recRows(cache.materials); },
   fields: m => [{ k: 'name', label: 'Name', type: 'text', max: 80, required: true }, { k: 'category', label: 'Group', type: 'select', options: STOCK_GROUPS },
-    { k: 'count_by', label: 'Counted in', type: 'select', options: Object.entries(UNIT) }, { k: 'pack_name', label: 'Arrives as (box, crate, bird, bag)', type: 'text', max: 20, placeholder: 'Leave empty for single units' },
+    { k: 'count_by', label: 'Counted in', type: 'select', get options() { return [...Object.entries(UNIT), ...(canDo('edit_menu', 'admin_settings') ? [['__newunit', '+ Add a new unit…']] : [])]; } }, { k: 'pack_name', label: 'Arrives as (box, crate, bird, bag)', type: 'text', max: 20, placeholder: 'Leave empty for single units' },
     { k: 'per_pack', label: 'How many in one', type: 'number', min: 0.001, step: 'any' }, { k: 'kitchen_issue', label: 'Goes to the kitchen from the fridge', type: 'select', bool: true, options: YESNO },
     { k: 'low_stock_level', label: 'Low alert at', type: 'number', step: 'any' }, { k: 'reorder_to', label: 'Order up to', type: 'number', min: 0.001, step: 'any' },
     { k: 'preferred_supplier_id', label: 'Usual supplier', type: 'select', num: true, blank: 'Last one used', options: cache.suppliers.filter(x => x.active !== false || x.id === m.preferred_supplier_id).map(x => [x.id, x.name]) },
@@ -3361,8 +3390,9 @@ async function enter() {
   $('who').textContent = `${staff.name} · ${ROLE_NAME[staff.roleKey || staff.role] || staff.role}`;
   if ($('um-av')) { const pts = String(staff.name || 'S').trim().split(/\s+/).filter(Boolean); $('um-av').textContent = (pts.length > 1 ? pts[0][0] + pts[pts.length - 1][0] : pts[0].slice(0, 2)).toUpperCase(); } $('um-name').innerHTML = `<b>${esc(staff.name)}</b><span class="muted" style="display:block;font-size:13px">${esc(ROLE_NAME[staff.roleKey || staff.role] || staff.role)}</span>`;
   if (!staff.perms) staff.perms = ROLE_DEFAULTS[staff.role] || [];
-  try { let st; [cache.menu, cache.materials, cache.suppliers, cache.recipes, st] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes(), api.settings().catch(() => [])]); cache.settings = st; if (!demo) store.set('sogo_lists_v1', cache); }
+  try { let st; [cache.menu, cache.materials, cache.suppliers, cache.recipes, st, cache.units] = await Promise.all([api.menu(), api.materials(), api.suppliers(), api.recipes(), api.settings().catch(() => []), api.units().catch(() => [])]); cache.settings = st; if (!demo) store.set('sogo_lists_v1', cache); }
   catch (e) { const c = !demo && store.get('sogo_lists_v1', null); if (c) { cache = c; toast('Offline: using the menu saved on this device'); } else toast('Could not load: ' + errMsg(e)); }
+  applyUnits(cache.units);
   S = { ...SETTING_DEFAULTS }; (cache.settings || []).forEach(r => { S[r.key] = r.value; }); applyLook();
   drawSync(); flush(); idleLast = 0; idleTouch(); store.set('sogo_idle_min', idleMins());
   route();
@@ -5090,7 +5120,7 @@ VIEWS.stock = async () => {
   const openAdd = () => { const canOpen = TABS.some(t => t.id === 'opening') && canDo('opening_stock', 'approve_opening_stock');
     const box = drawer('Add new item', `<div><label for="ni-name">Name</label><input id="ni-name" maxlength="60" placeholder="e.g. Goat meat"></div>
       <div><label for="ni-cat">Group</label><select id="ni-cat">${STOCK_GROUPS.filter(([k]) => cats.includes(k)).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-      <div><label for="ni-unit">Counted in</label><select id="ni-unit">${Object.entries(UNIT).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+      <div><label for="ni-unit">Counted in</label><select id="ni-unit">${unitOptions()}</select></div>
       <div class="two-up grid"><div><label for="ni-pack">Arrives as (optional)</label><input id="ni-pack" maxlength="20" placeholder="crate, box, bird"></div><div><label for="ni-per">How many in one</label><input id="ni-per" type="number" min="0" step="any" inputmode="decimal"></div></div>
       <label class="tog"><input type="checkbox" id="ni-kit"><span>Goes to the kitchen from the fridge (taken out by the manager)</span></label>
       <div><label for="ni-low">Low-stock alert at (optional)</label><input id="ni-low" type="number" min="0" step="any" inputmode="decimal" placeholder="e.g. 10"></div>
@@ -5102,7 +5132,7 @@ VIEWS.stock = async () => {
       const pack = g('#ni-pack').value.trim(), per = parseFloat(g('#ni-per').value); if (pack && !(per > 0)) return toast(`Say how many are in one ${pack}`);
       const low = g('#ni-low').value === '' ? null : parseFloat(g('#ni-low').value), oq = g('#ni-oq') && g('#ni-oq').value !== '' ? parseFloat(g('#ni-oq').value) : null, oc = g('#ni-oc') && g('#ni-oc').value !== '' ? parseFloat(g('#ni-oc').value) : null;
       if (oq != null && !(oq >= 0)) return toast('Check the opening amount'); const cb = g('#ni-unit').value, btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
-      const row = { name, category: g('#ni-cat').value, count_by: cb, unit: ({ g: 'kg', piece: 'each', portion: 'each' })[cb] || cb, kitchen_issue: g('#ni-kit').checked, pack_name: pack || (per > 0 ? 'pack' : null), per_pack: per > 0 ? per : null, low_stock_level: low };
+      const row = { name, category: g('#ni-cat').value, count_by: cb, unit: ({ g: 'kg', piece: 'each', portion: 'each', kg: 'kg', bottle: 'bottle', bundle: 'bundle', litre: 'litre' })[cb] || 'each', kitchen_issue: g('#ni-kit').checked, pack_name: pack || (per > 0 ? 'pack' : null), per_pack: per > 0 ? per : null, low_stock_level: low };
       try { const r = await api.addMaterial(row); const nm = r || { ...row, id: Date.now() }; addOnce(cache.materials, nm);
         let msg = `${name} added`;
         if (oq > 0 && r && r.id) { try { const sid = await api.newOpening(today(), 'New item: ' + name); const ln = { raw_material_id: r.id, qty: oq }; if (oc != null) ln.unit_cost = oc; await api.saveOpeningLines(Number(sid), [ln]); await api.submitOpening(Number(sid)); msg += `. Its opening stock (${n2(oq)} ${ul(cb)}) is waiting for approval in Opening stock`; } catch (err) { msg += `. Opening stock not sent: ${errMsg(err)}`; } }
@@ -6725,7 +6755,7 @@ VIEWS.menu = () => {
         <p class="muted" style="margin:0 0 10px;font-size:13.5px">Choose unit, pack size, low-stock alert, usual supplier, and bottle returnability for each stock item.</p>
         <div class="scroll"><table class="stack"><thead><tr><th>Item</th><th>Counted in</th><th>Arrives as</th><th>Per pack</th><th>Kitchen</th><th>Low alert</th><th>Order up to</th><th>Supplier</th><th>Container</th><th>Deposit ($)</th><th class="noprint"></th></tr></thead><tbody>
           ${activeMats.map(m => `<tr data-rmid="${m.id}"><td><b>${esc(m.name)}</b></td>
-            <td><select data-g="count_by" aria-label="${esc(m.name)} counted in" style="min-width:105px">${units.map(u => `<option value="${u}" ${u === m.count_by ? 'selected' : ''}>${esc(ul(u))}</option>`).join('')}</select></td>
+            <td><select data-g="count_by" aria-label="${esc(m.name)} counted in" style="min-width:105px">${unitOptions(m.count_by)}</select></td>
             <td><input data-g="pack_name" maxlength="20" value="${esc(m.pack_name || '')}" placeholder="crate, box" aria-label="${esc(m.name)} arrives as" style="min-width:105px"></td>
             <td><input data-g="per_pack" type="number" step="0.001" min="0" value="${m.per_pack ?? ''}" aria-label="${esc(m.name)} units in one pack" style="min-width:85px"></td>
             <td><select data-g="kitchen_issue" aria-label="${esc(m.name)} goes to kitchen" style="min-width:76px"><option value="true" ${m.kitchen_issue ? 'selected' : ''}>Yes</option><option value="false" ${m.kitchen_issue ? '' : 'selected'}>No</option></select></td>
@@ -6762,10 +6792,10 @@ VIEWS.menu = () => {
   };
   $('mn-add-mat').onclick = () => {
     const box = drawer('Add a stock item', `<div><label for="nm-name">Name</label><input id="nm-name" maxlength="60" placeholder="Goat meat"></div>
-      <div class="two-up grid"><div><label for="nm-cat">Kind</label><select id="nm-cat"><option value="meat">Meat</option><option value="starch">Starch</option><option value="veg">Vegetables</option><option value="packaging">Takeaway packaging</option><option value="drink">Drink</option><option value="other">Other</option></select></div><div><label for="nm-unit">Counted in</label><select id="nm-unit">${units.map(u => `<option value="${u}">${esc(ul(u))}</option>`).join('')}</select></div></div>`, 'Add stock item');
+      <div class="two-up grid"><div><label for="nm-cat">Kind</label><select id="nm-cat"><option value="meat">Meat</option><option value="starch">Starch</option><option value="veg">Vegetables</option><option value="packaging">Takeaway packaging</option><option value="drink">Drink</option><option value="other">Other</option></select></div><div><label for="nm-unit">Counted in</label><select id="nm-unit">${unitOptions()}</select></div></div>`, 'Add stock item');
     const g = s => box.querySelector(s);
     box.querySelector('form').onsubmit = async e => { e.preventDefault(); const name = g('#nm-name').value.trim(); if (name.length < 2) return toast('Fill in the name'); if (cache.materials.some(m => m.name.toLowerCase() === name.toLowerCase())) return toast('That stock item already exists');
-      const cat = g('#nm-cat').value, cb = g('#nm-unit').value, row = { name, category: cat, count_by: cb, unit: ({ g: 'kg', piece: 'each', portion: 'each' })[cb] || cb, kitchen_issue: cat === 'meat' };
+      const cat = g('#nm-cat').value, cb = g('#nm-unit').value, row = { name, category: cat, count_by: cb, unit: ({ g: 'kg', piece: 'each', portion: 'each', kg: 'kg', bottle: 'bottle', bundle: 'bundle', litre: 'litre' })[cb] || 'each', kitchen_issue: cat === 'meat' };
       const btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
       try { const r = await api.addMaterial(row); addOnce(cache.materials, r || row); menuTab = 'stock'; recClose(); toast('Stock item added. Configure its details below.'); VIEWS.menu(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } };
   };
@@ -6794,8 +6824,8 @@ VIEWS.menu = () => {
 
 /* ---------- Admin settings ---------- */
 let adminSec = 'switches';
-const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['smart','Forecast & warnings'],['report','Daily report template'],['printer','Receipts & printer'],['packaging','Takeaway packaging'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
-const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','smart','report','printer','packaging','alerts','payroll','security','lists','lock'], look: ['look'], audit: ['audit','backup'] };
+const ADMIN_SECS = [['switches','Switches'],['business','Business & website'],['hours','Opening hours'],['till','Till & money'],['smart','Forecast & warnings'],['report','Daily report template'],['printer','Receipts & printer'],['packaging','Takeaway packaging'],['alerts','Alert levels'],['payroll','Payroll & tax'],['security','Sign-in & security'],['look','Look & wording'],['lists','Suppliers & lists'],['units','Units of measure'],['lock','Month-end lock'],['audit','Audit log'],['backup','Backup & restore']];
+const ADMIN_PAGES = { admin: ['switches'], settings: ['business','hours','till','smart','report','printer','packaging','alerts','payroll','security','lists', 'units','lock'], look: ['look'], audit: ['audit','backup'] };
 const ADMIN_TITLES = { admin: ['What SOGO uses', 'Switch parts of SOGO on or off. Nothing recorded is deleted.'], settings: ['Settings', 'Business details, logo, hours, money, alerts, payroll and tax, lists and the month-end lock'], look: ['Customisation', 'Colours, style and the wording on every screen'], audit: ['Audit log & backup', 'Who changed what, and a copy of everything'] };
 VIEWS.settings = () => VIEWS.admin(); VIEWS.look = () => VIEWS.admin(); VIEWS.audit = () => VIEWS.admin();
 const SWITCHES = [
@@ -7077,6 +7107,31 @@ VIEWS.admin = async () => {
     };
     $('f-addsup').onsubmit = async e => { e.preventDefault(); const name = $('as-name').value.trim(); if (!name) return toast('Fill in the name'); try { const r = await api.addSupplier({ name, kind: 'other', is_related_party: false }); if (r) addOnce(cache.suppliers, r); toast('Supplier added'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
     $('f-addcat').onsubmit = async e => { e.preventDefault(); const name = $('ac-name').value.trim(); if (!name) return toast('Fill in the name'); try { await api.addExpenseCat({ name }); toast('Expense type added'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+    return;
+  }
+  if (sec === 'units') {
+    let list = []; try { list = await api.units(); cache.units = list; applyUnits(list); } catch (e) { list = cache.units || []; }
+    const used = k => cache.materials.filter(m => m.count_by === k).length;
+    box(`<section class="card grid" style="gap:10px"><h2 style="font-size:24px">Units of measure</h2>
+      <p class="muted" style="margin:0;font-size:14px">The units stock items are counted in: kg, litres, packets and so on. Add your own here, or with "+ Add a new unit…" in any "Counted in" list. A unit already used by an item cannot be deleted, only taken out of use.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Name in lists</th><th>One of them</th><th class="r">Items using it</th><th></th></tr></thead><tbody>
+      ${list.map(u => `<tr data-uk="${esc(u.key)}" style="${u.active === false ? 'opacity:.6' : ''}"><td><input data-uf="name" value="${esc(u.name)}" maxlength="30" aria-label="Name of ${esc(u.name)}"></td><td><input data-uf="singular" value="${esc(u.singular)}" maxlength="30" aria-label="One ${esc(u.name)}"></td><td class="r num">${used(u.key)}${u.active === false ? ' <span class="pill">Not in use</span>' : ''}</td>
+        <td class="r"><span class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap"><button type="button" class="btn small ghost" data-u-save>Save</button>${u.active === false ? '<button type="button" class="btn small ghost" data-u-use>Use again</button>' : `<button type="button" class="btn small ghost" data-u-del style="color:var(--chilli)">${used(u.key) ? 'Take out of use' : 'Remove'}</button>`}</span></td></tr>`).join('')}
+      </tbody></table></div>
+      <form id="f-unit" class="grid" style="gap:10px;border-top:1px solid var(--line);padding-top:12px"><b>Add a unit</b>
+        <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:10px"><div><label for="nu-name">Name in lists</label><input id="nu-name" maxlength="30" placeholder="e.g. packets"></div><div><label for="nu-one">One of them</label><input id="nu-one" maxlength="30" placeholder="e.g. packet"></div></div>
+        <button class="btn" style="justify-self:start">Add unit</button></form></section>`);
+    const nm = $('nu-name'), one = $('nu-one'); nm.oninput = () => { if (!one.dataset.touched) one.value = nm.value.trim().replace(/(ies)$/i, 'y').replace(/(s)$/i, ''); }; one.oninput = () => { one.dataset.touched = '1'; };
+    $('f-unit').onsubmit = async e => { e.preventDefault(); const name = nm.value.trim(), sing = one.value.trim() || name; if (!name) return toast('Type the name of the unit'); if (list.some(u => u.name.toLowerCase() === name.toLowerCase())) return toast(`"${name}" is already a unit`);
+      try { await api.addUnit({ key: unitKey(sing), name, singular: sing, sort: 100 }); toast(`Unit "${name}" added`); VIEWS.admin(); } catch (err) { toast('Not added: ' + errMsg(err)); } };
+    $('view').onclick = async e => { const tr = e.target.closest('[data-uk]'); if (!tr) return adminNav(e); const k = tr.dataset.uk, u = list.find(x => x.key === k);
+      if (e.target.closest('[data-u-save]')) { const name = tr.querySelector('[data-uf=name]').value.trim(), sing = tr.querySelector('[data-uf=singular]').value.trim(); if (!name || !sing) return toast('Fill in both names'); if (list.some(x => x.key !== k && x.name.toLowerCase() === name.toLowerCase())) return toast(`"${name}" is already a unit`);
+        try { await api.updateUnit(k, { name, singular: sing }); toast('Saved. Items show the new name.'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } return; }
+      if (e.target.closest('[data-u-use]')) { try { await api.updateUnit(k, { active: true }); toast('In use again'); VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } return; }
+      const del = e.target.closest('[data-u-del]'); if (!del) return; if (!confirmOnce(del, used(k) ? 'Tap again to take out of use' : 'Tap again to remove')) return;
+      try { if (used(k)) { await api.updateUnit(k, { active: false }); toast(`"${u.name}" taken out of use. Items already counted in it keep it.`); }
+        else { try { await api.removeUnit(k); toast(`"${u.name}" removed`); } catch (err) { if (/foreign key|violates/i.test(errMsg(err))) { await api.updateUnit(k, { active: false }); toast(`"${u.name}" is used on old records, so it was taken out of use instead`); } else throw err; } }
+        VIEWS.admin(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
     return;
   }
   if (sec === 'lock') {
