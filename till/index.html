@@ -261,7 +261,7 @@ main{flex:1;min-width:0;max-width:1320px;margin:0 auto;padding:18px 16px 90px}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(20,20,20,.55);display:grid;place-items:center;padding:16px}
 .modal .box{background:var(--bg);border-radius:20px;padding:20px;width:100%;max-width:440px;max-height:92svh;overflow:auto}
 .paygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.paygrid button[aria-pressed=true]{background:var(--deep);color:#fff;border-color:var(--deep)}
+.paygrid button[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}body.modern .paygrid .btn.ghost[aria-pressed=true],body.modern .paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}.paygrid button[aria-pressed=true]::before{content:'✓ ';font-weight:800}
 @media print{header,.noprint,#toast,.orderbar,.modal{display:none!important}body{background:#fff}.card{break-inside:avoid;box-shadow:none}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:var(--ink);color:#fff;font-weight:600;padding:12px 18px;border-radius:30px;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 </style>
