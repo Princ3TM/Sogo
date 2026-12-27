@@ -261,7 +261,7 @@ main{flex:1;min-width:0;max-width:1320px;margin:0 auto;padding:18px 16px 90px}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(20,20,20,.55);display:grid;place-items:center;padding:16px}
 .modal .box{background:var(--bg);border-radius:20px;padding:20px;width:100%;max-width:440px;max-height:92svh;overflow:auto}
 .paygrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.paygrid button[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}body.modern .paygrid .btn.ghost[aria-pressed=true],body.modern .paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}.paygrid button[aria-pressed=true]::before{content:'✓ ';font-weight:800}
+.paygrid button[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true],.paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}body.modern .paygrid .btn.ghost[aria-pressed=true],body.modern .paygrid .btn.ghost[aria-pressed=true]:hover{background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));color:#fff;border-color:transparent;box-shadow:0 8px 18px -10px var(--cobalt)}.paygrid button[aria-pressed=true]::before{content:'✓ ';font-weight:800}#pay-change.pay-err{color:var(--chilli);font-weight:700}#via-err{color:var(--chilli);font-weight:700;margin-top:6px}#via-err:empty{display:none}#pay-via .btn{min-height:52px;line-height:1.2;white-space:normal}#pay-tender[aria-invalid=true]{border-color:var(--chilli);box-shadow:0 0 0 3px color-mix(in srgb,var(--chilli) 22%,transparent)}
 @media print{header,.noprint,#toast,.orderbar,.modal{display:none!important}body{background:#fff}.card{break-inside:avoid;box-shadow:none}}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:60;background:var(--ink);color:#fff;font-weight:600;padding:12px 18px;border-radius:30px;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s}
 </style>
@@ -276,6 +276,8 @@ main{flex:1;min-width:0;max-width:1320px;margin:0 auto;padding:18px 16px 90px}
       <button class="btn ghost" data-method="zig" aria-pressed="false">ZiG</button>
     </div>
     <div class="muted" id="pay-zig" style="margin-top:-6px"></div>
+    <div id="via-wrap" class="hidden"><label>How did the customer pay?</label><div class="paygrid" id="pay-via"></div><div id="via-err" class="pay-err" role="alert"></div></div>
+    <div id="ref-wrap" class="hidden"><label for="pay-ref">Reference from the SMS or slip (optional)</label><input id="pay-ref" maxlength="60" autocomplete="off" placeholder="e.g. MP261227.1432.A12345"></div>
     <div id="tender-wrap"><label for="pay-tender">Cash handed over</label><input id="pay-tender" type="number" inputmode="decimal" step="0.01" min="0"><div class="muted" id="pay-change" style="margin-top:6px"></div></div>
     <button class="btn maize" id="pay-confirm">Confirm payment</button>
   </div>
@@ -363,7 +365,7 @@ const SETTING_DEFAULTS = {
   'business.hours': { mon: ['10:00','21:00'], tue: ['10:00','21:00'], wed: ['10:00','21:00'], thu: ['10:00','21:00'], fri: ['10:00','23:00'], sat: ['10:00','23:00'], sun: ['11:00','20:00'] },
   'site.show_prices': true, 'site.hero_title': 'Sadza, done properly.', 'site.hero_text': '', 'site.notice': '', 'site.order_whatsapp': true, 'site.drive_in': true, 'site.online_pay': false, 'site.delivery': false, 'site.show_reviews': true,
   'feature.kitchen_screen': true, 'feature.bottle_deposits': true, 'feature.stock_take': true, 'feature.bar_empties': true, 'feature.expenses': true, 'feature.offline': true, 'security.idle_minutes': 0, 'feature.payroll': true, 'feature.accounting': true, 'feature.calculator': true, 'feature.send_to_kitchen': true,
-  'till.packaging': { types: ['takeaway'], items: [{ menu_item_id: 'pk-kaylite', per: 'meal', qty: 1 }, { menu_item_id: 'pk-bag', per: 'order', qty: 1 }] }, 'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
+  'till.packaging': { types: ['takeaway'], items: [{ menu_item_id: 'pk-kaylite', per: 'meal', qty: 1 }, { menu_item_id: 'pk-bag', per: 'order', qty: 1 }] }, 'till.payment_methods': ['cash','ecocash','swipe','zig'], 'till.pay_options': { ecocash: { options: [{ label: 'Sent to our EcoCash line', to: 'ecocash' }, { label: 'On the swipe machine', to: 'swipe' }], ref: true }, swipe: { options: [], ref: true } }, 'till.order_types': ['dine-in','takeaway','delivery','drive-in'],
   'money.zig_rate': 0, 'money.cash_gap_tolerance': 0.5, 'alerts.prepare_more_at': 1, 'alerts.order_late_minutes': 15, 'alerts.price_jump_pct': 10, 'insights.config': { weeks: 6, buffer_pct: 10, target_margin: 60, late_hour: 20, runout_days: 3, unexplained_pct: 10, loss_pct: 3 },
   'look.accent': 'sogo', 'look.style': 'modern', 'look.wording': {}, 'site.style': 'modern', 'site.wording': {}, 'lock.locked_until': null
 };
@@ -400,6 +402,9 @@ function applyWording(root) {
 let wordQueued = false;
 new MutationObserver(() => { if (wordQueued) return; wordQueued = true; requestAnimationFrame(() => { wordQueued = false; applyWording(); }); }).observe(document.body, { childList: true, subtree: true });
 const PAY_NAME = { cash: 'Cash USD', ecocash: 'EcoCash', swipe: 'Swipe', zig: 'ZiG', online: 'Paid online' };
+const payLabel = o => (PAY_NAME[o.payment_method] || o.payment_method || '') + (o.pay_via ? ` (${o.pay_via})` : '');
+const MONEY_TO = [['cash','Cash drawer'],['ecocash','EcoCash line'],['swipe','Swipe machine'],['zig','ZiG cash']];
+const payOpts = m => { const c = (S['till.pay_options'] || {})[m] || {}; return { options: (Array.isArray(c.options) ? c.options : []).filter(o => o && String(o.label || '').trim()).slice(0, 8), ref: !!c.ref }; };
 const TYPE_NAME = { 'dine-in': 'Dine-in', takeaway: 'Takeaway', delivery: 'Delivery', 'drive-in': 'Drive-in' };
 const ROLE_NAME = { owner: 'Owner / MD', manager: 'Accountant / branch manager', till: 'Till operator', kitchen: 'Kitchen', bar: 'Bar' };
 
@@ -733,7 +738,7 @@ function makeDemo() {
     async summaryDay(date) { const r = (await D.summary(date, date))[0]; return { ...(r || {}), deposits_refunded: events.filter(e => e.kind === 'deposit_refund' && e.happened_on === date).reduce((a, e) => a + e.qty * (mats.find(m => m.id === e.raw_material_id)?.empty_deposit || 0), 0) }; },
     async receive(row) { receipts.push({ id: rid++, received_on: row.received_on || today(), ...row }); },
     async logEvent(row, blob) { if (staff.role === 'till' && row.kind !== 'deposit_refund') throw new Error('Not allowed for your role'); if (/adjust/.test(row.kind) && !canDo('adjust_stock')) throw new Error('Only people allowed to correct stock can do this'); if (/adjust/.test(row.kind) && !(row.note || '').trim()) throw new Error('Give a reason for the correction'); if (row.kind === 'issue_to_kitchen' && !['owner','manager'].includes(staff.role)) throw new Error('Only the manager logs meat taken out of the fridge'); if (['breakage','empties_broken'].includes(row.kind) && !blob) throw new Error('A breakage needs a photo'); events.push({ id: eid++, happened_on: row.happened_on || today(), ...row, photo_path: blob ? 'demo.jpg' : null }); },
-    async payments(date) { const g = {}; paid().filter(o => o.business_date === date).forEach(o => { g[o.payment_method] = g[o.payment_method] || { payment_method: o.payment_method, orders: 0, amount: 0, deposits: 0 }; g[o.payment_method].orders++; g[o.payment_method].amount += o.amount_due; g[o.payment_method].deposits += o.deposits; }); return Object.values(g); },
+    async payments(date) { const g = {}; paid().filter(o => o.business_date === date).forEach(o => { const k = o.money_to || o.payment_method; g[k] = g[k] || { payment_method: k, orders: 0, amount: 0, deposits: 0 }; g[k].orders++; g[k].amount += o.amount_due; g[k].deposits += o.deposits; }); return Object.values(g); },
     async itemSales(from, to) { return itemSalesRange(from, to); },
     async dayClose(date) { return closes.find(c => c.business_date === date) || null; },
     async closeDay(row) { if (closes.find(c => c.business_date === row.business_date)) throw new Error('That day is already closed'); closes.push({ ...row, signed_off_by: null }); },
@@ -1370,22 +1375,34 @@ function openPay(target, total) {
   payFor = target; payFor.total = total; payMethod = 'cash';
   $('pay-what').textContent = target.kind === 'order' ? `Order #${target.order.id}${target.order.table_label ? ' · ' + target.order.table_label : ''}` : 'This order';
   $('pay-total').textContent = money(total);
-  $('pay-tender').value = ''; $('pay-change').textContent = '';
+  $('pay-tender').value = ''; $('pay-change').textContent = ''; $('pay-change').classList.remove('pay-err'); $('pay-tender').removeAttribute('aria-invalid');
   const pm = (S['till.payment_methods'] || ['cash']).filter(k => k !== 'online'); payMethod = pm[0] || 'cash';
   document.querySelectorAll('#pay-methods button').forEach(b => { b.classList.toggle('hidden', !pm.includes(b.dataset.method)); b.setAttribute('aria-pressed', b.dataset.method === payMethod); });
   $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); zigLine();
-  $('tender-wrap').classList.remove('hidden');
+  $('tender-wrap').classList.remove('hidden'); payViaDraw();
   $('pay-modal').classList.remove('hidden'); $('pay-tender').focus();
 }
 const zigLine = () => { const r = Number(S['money.zig_rate']) || 0; $('pay-zig').textContent = payMethod === 'zig' && r > 0 && payFor ? `In ZiG: ZiG ${(payFor.total * r).toFixed(2)} at ${r} ZiG per US$` : ''; };
-$('pay-methods').onclick = e => { const b = e.target.closest('[data-method]'); if (!b) return; payMethod = b.dataset.method; zigLine(); document.querySelectorAll('#pay-methods button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); };
-$('pay-tender').oninput = () => { const t = parseFloat($('pay-tender').value); $('pay-change').textContent = isFinite(t) ? (t >= payFor.total ? `Change: ${money(t - payFor.total)}` : `Short by ${money(payFor.total - t)}`) : ''; };
+$('pay-methods').onclick = e => { const b = e.target.closest('[data-method]'); if (!b) return; payMethod = b.dataset.method; zigLine(); payViaDraw(); if ($('pay-change').classList.contains('pay-err')) { $('pay-change').textContent = ''; $('pay-change').classList.remove('pay-err'); $('pay-tender').removeAttribute('aria-invalid'); } document.querySelectorAll('#pay-methods button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('tender-wrap').classList.toggle('hidden', !['cash','zig'].includes(payMethod)); };
+$('pay-tender').oninput = () => { $('pay-change').classList.remove('pay-err'); $('pay-tender').removeAttribute('aria-invalid'); const t = parseFloat($('pay-tender').value); $('pay-change').textContent = isFinite(t) ? (t >= payFor.total ? `Change: ${money(t - payFor.total)}` : `Short by ${money(payFor.total - t)}`) : ''; };
+let payVia = null;
+function payViaDraw() { const c = payOpts(payMethod); payVia = c.options.length === 1 ? 0 : null;
+  $('via-wrap').classList.toggle('hidden', !c.options.length); $('via-err').textContent = '';
+  $('pay-via').innerHTML = c.options.map((o, i) => `<button type="button" class="btn ghost" data-via="${i}" aria-pressed="${payVia === i}">${esc(o.label)}</button>`).join('');
+  $('ref-wrap').classList.toggle('hidden', !c.ref); $('pay-ref').value = ''; }
+$('pay-via').onclick = e => { const b = e.target.closest('[data-via]'); if (!b) return; payVia = +b.dataset.via; $('via-err').textContent = ''; document.querySelectorAll('#pay-via [data-via]').forEach(x => x.setAttribute('aria-pressed', x === b)); };
 $('pay-confirm').onclick = async () => {
   const tendered = parseFloat($('pay-tender').value);
-  if (['cash','zig'].includes(payMethod) && isFinite(tendered) && tendered < payFor.total) { toast('Cash handed over is less than the total'); return; }
+  if (['cash','zig'].includes(payMethod)) { const bad = !isFinite(tendered) || tendered <= 0 ? 'Enter the cash received' : tendered < payFor.total ? `Cash handed over is less than the total (short by ${money(payFor.total - tendered)})` : '';
+    if (bad) { const inp = $('pay-tender'), msg = $('pay-change'); msg.textContent = bad; msg.classList.add('pay-err'); inp.setAttribute('aria-invalid', 'true'); inp.classList.remove('apv-shake'); void inp.offsetWidth; inp.classList.add('apv-shake'); inp.focus(); toast(bad); return; } }
+  const vc = payOpts(payMethod), via = vc.options.length ? vc.options[payVia] : null;
+  if (vc.options.length && !via) { const w = $('pay-via'); $('via-err').textContent = 'Choose how the customer paid'; w.classList.remove('apv-shake'); void w.offsetWidth; w.classList.add('apv-shake'); toast('Choose how the customer paid'); return; }
+  const ref = vc.ref ? $('pay-ref').value.trim().slice(0, 60) : '';
   $('pay-confirm').disabled = true;
   try {
     const pay = { status: 'paid', payment_method: payMethod, amount_tendered: isFinite(tendered) ? tendered : null };
+    if (via) { pay.pay_via = String(via.label).trim().slice(0, 60); if (MONEY_TO.some(([k]) => k === via.to)) pay.money_to = via.to; }
+    if (ref) pay.pay_ref = ref;
     let label, done;
     const now = new Date().toISOString();
     if (payFor.kind === 'order') { await api.setOrder(payFor.order.id, pay); label = `Order #${payFor.order.id} paid`; done = { ...payFor.order, ...pay, paid_at: now, amount_due: payFor.total }; }
@@ -1441,7 +1458,7 @@ function receiptModel(o, opt = {}) {
     logo: C.logo && okLogo(S['business.logo_url']) ? S['business.logo_url'] : (C.logo ? 'logo.png' : ''),
     no: o.id ? '#' + o.id : 'Saved offline', date: fmtDate(o.business_date || today()), time: when.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), where: chanName(o),
     cashier: C.cashier ? (opt.cashier || (o.cashier === staff?.id ? staff.name : '')) : '', lines, total, deposits: Number(o.deposits || 0), due,
-    status: o.status, method: o.status === 'paid' ? (PAY_NAME[o.payment_method] || o.payment_method || '') : '', tendered: isFinite(tend) && tend > 0 ? tend : null,
+    status: o.status, method: o.status === 'paid' ? payLabel(o) : '', ref: o.status === 'paid' ? (o.pay_ref || '') : '', tendered: isFinite(tend) && tend > 0 ? tend : null,
     change: isFinite(tend) && tend > due ? tend - due : 0, voidReason: o.void_reason || '', reprint: !!opt.reprint, changed: !!opt.changed };
 }
 // rows: { t, a: 'c'|'l', b, big } or { l, r, b, big } or { hr: 1 }
@@ -1454,7 +1471,7 @@ function receiptRows(m) {
   R.push({ hr: 1 });
   if (m.deposits) { R.push({ l: 'Food and drinks', r: amt(m.total) }); R.push({ l: 'Bottle deposits', r: amt(m.deposits) }); }
   R.push({ l: 'TOTAL', r: amt(m.due), b: 1, big: 1 });
-  if (m.status === 'paid') { R.push({ l: 'Paid by', r: m.method }); if (m.tendered != null) { R.push({ l: 'Given', r: amt(m.tendered) }); R.push({ l: 'Change', r: amt(m.change), b: 1 }); } }
+  if (m.status === 'paid') { R.push({ l: 'Paid by', r: m.method }); if (m.ref) R.push({ l: 'Reference', r: m.ref }); if (m.tendered != null) { R.push({ l: 'Given', r: amt(m.tendered) }); R.push({ l: 'Change', r: amt(m.change), b: 1 }); } }
   else if (m.status === 'void') { R.push({ hr: 1 }); R.push({ t: 'VOIDED', a: 'c', b: 1, big: 1 }); if (m.voidReason) R.push({ t: m.voidReason, a: 'c' }); }
   else R.push({ t: 'NOT PAID YET', a: 'c', b: 1 });
   R.push({ hr: 1 }); if (m.footer) R.push({ t: m.footer, a: 'c' });
@@ -1971,6 +1988,32 @@ function bannerEditor(el, save) {
     dirty = true; draw(); });
   draw();
 }
+/* ---------- Settings: how customers pay inside each way (e.g. EcoCash on the swipe machine) ---------- */
+function payOptsEditor(save) {
+  const card = document.createElement('section'); card.className = 'card grid'; card.style.cssText = 'max-width:640px;margin-top:14px'; card.id = 'f-payvia';
+  let cfg = JSON.parse(JSON.stringify(S['till.pay_options'] || {}));
+  const ways = ['ecocash', 'swipe', 'zig', 'cash'];
+  const row = (m, o = { label: '', to: m === 'cash' ? 'cash' : m }) => `<div class="pv-row" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,170px) auto;gap:8px;align-items:end"><div><label>Choice the cashier taps</label><input data-pvl maxlength="60" value="${esc(o.label || '')}" placeholder="e.g. On the swipe machine"></div><div><label>Money goes to</label><select data-pvt>${MONEY_TO.map(([k, l]) => `<option value="${k}" ${o.to === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><button type="button" class="btn small ghost" data-pv-del aria-label="Remove this choice">Remove</button></div>`;
+  const draw = () => { const on = S['till.payment_methods'] || [];
+    card.innerHTML = `<h2 style="font-size:24px">How customers pay, inside each way</h2>
+      <p class="muted" style="margin:0;font-size:14px">For example EcoCash can be sent to your EcoCash line or paid on the swipe machine. The cashier must tap one choice before confirming. "Money goes to" decides where End of day expects the money, so EcoCash paid on the swipe machine is counted with the swipe machine.</p>
+      ${ways.filter(m => on.includes(m)).map(m => { const c = cfg[m] || { options: [], ref: false }; return `<fieldset data-pvm="${m}" style="border:1.5px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;margin:0"><legend style="font-weight:800;padding:0 6px">${PAY_NAME[m]}</legend>
+        <div data-pv-list style="display:grid;gap:10px">${(c.options || []).map(o => row(m, o)).join('') || '<p class="muted" data-pv-none style="margin:0;font-size:14px">No choices: the cashier just taps ' + PAY_NAME[m] + '.</p>'}</div>
+        <div class="row" style="gap:12px;flex-wrap:wrap"><button type="button" class="btn small ghost" data-pv-add>+ Add a choice</button><label style="display:flex;gap:8px;align-items:center;margin:0;font-weight:500;min-height:44px"><input type="checkbox" data-pv-ref ${c.ref ? 'checked' : ''} style="width:22px;min-height:22px">Ask for a reference (from the SMS or slip)</label></div></fieldset>`; }).join('')}
+      <div class="row" style="gap:10px;flex-wrap:wrap"><button type="button" class="btn" data-pv-save>Save</button><button type="button" class="btn ghost" data-pv-reset>Back to standard</button></div>`; };
+  draw();
+  card.onclick = e => { const t = e.target;
+    if (t.closest('[data-pv-add]')) { const fs = t.closest('[data-pvm]'), list = fs.querySelector('[data-pv-list]'); if (list.querySelectorAll('.pv-row').length >= 8) return toast('Up to 8 choices'); list.querySelector('[data-pv-none]')?.remove(); list.insertAdjacentHTML('beforeend', row(fs.dataset.pvm)); list.lastElementChild.querySelector('input').focus(); return; }
+    if (t.closest('[data-pv-del]')) { t.closest('.pv-row').remove(); return; }
+    if (t.closest('[data-pv-reset]')) { if (!confirmOnce(t.closest('[data-pv-reset]'), 'Tap again to go back to standard')) return; save({ 'till.pay_options': { ecocash: { options: [{ label: 'Sent to our EcoCash line', to: 'ecocash' }, { label: 'On the swipe machine', to: 'swipe' }], ref: true }, swipe: { options: [], ref: true } } }, 'Payment choices back to standard').then(() => { cfg = JSON.parse(JSON.stringify(S['till.pay_options'] || {})); draw(); }); return; }
+    if (t.closest('[data-pv-save]')) { const out = { ...cfg };
+      for (const fs of card.querySelectorAll('[data-pvm]')) { const m = fs.dataset.pvm, opts = [];
+        for (const r of fs.querySelectorAll('.pv-row')) { const label = r.querySelector('[data-pvl]').value.trim(); if (!label) return toast(`Type a name for each ${PAY_NAME[m]} choice, or remove it`); if (opts.some(o => o.label.toLowerCase() === label.toLowerCase())) return toast(`"${label}" is listed twice`); opts.push({ label, to: r.querySelector('[data-pvt]').value }); }
+        out[m] = { options: opts, ref: fs.querySelector('[data-pv-ref]').checked }; }
+      save({ 'till.pay_options': out }, 'Payment choices saved').then(() => { cfg = JSON.parse(JSON.stringify(S['till.pay_options'] || {})); }); } };
+  $('f-till').after(card);
+}
+
 /* ---------- Orders board ---------- */
 VIEWS.orders = async () => {
   setView(title('Orders', 'Today · moves left to right', `<button class="btn ghost" id="o-refresh">Refresh</button>`) + loaderHTML());
@@ -2161,7 +2204,7 @@ VIEWS.sales = async () => {
     <table><tbody>${o.lines.map(l => `<tr><td>${l.qty}× ${esc(menuName(l.menu_item_id))}${l.note ? `<div class="muted" style="font-size:12px">${esc(l.note)}</div>` : ''}</td><td class="r num">${money(l.qty * l.unit_price)}</td></tr>`).join('')}
       <tr><td><b>Food and drinks</b></td><td class="r num"><b>${money(o.total)}</b></td></tr>
       ${Number(o.deposits) ? `<tr><td>Bottle deposits</td><td class="r num">${money(o.deposits)}</td></tr><tr><td><b>Paid</b></td><td class="r num"><b>${money(o.amount_due)}</b></td></tr>` : ''}
-      ${o.status === 'paid' ? `<tr><td>Paid by</td><td class="r">${PAY_NAME[o.payment_method] || esc(o.payment_method || '')}</td></tr>${Number(o.amount_tendered) > Number(o.amount_due ?? o.total) ? `<tr><td>Given / change</td><td class="r num">${money(o.amount_tendered)} / ${money(Number(o.amount_tendered) - Number(o.amount_due ?? o.total))}</td></tr>` : ''}` : ''}
+      ${o.status === 'paid' ? `<tr><td>Paid by</td><td class="r">${esc(payLabel(o))}</td></tr>${o.pay_ref ? `<tr><td>Reference</td><td class="r">${esc(o.pay_ref)}</td></tr>` : ''}${Number(o.amount_tendered) > Number(o.amount_due ?? o.total) ? `<tr><td>Given / change</td><td class="r num">${money(o.amount_tendered)} / ${money(Number(o.amount_tendered) - Number(o.amount_due ?? o.total))}</td></tr>` : ''}` : ''}
       ${o.status === 'void' && o.void_reason ? `<tr><td>Why voided</td><td class="r">${esc(o.void_reason)}</td></tr>` : ''}</tbody></table>
     ${o.note ? `<p class="pill warn" style="justify-self:start;margin:0">${esc(o.note)}</p>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small" data-sale-rc="print">Print receipt</button><button class="btn small ghost" data-sale-rc="dl">Download receipt</button>${canShareFiles() ? '<button class="btn small ghost" data-sale-rc="share">Send receipt</button>' : ''}</div>
@@ -2181,7 +2224,7 @@ VIEWS.sales = async () => {
       <section class="card scroll"><table class="stack items-tbl"><thead><tr><th>Order</th><th>Time</th><th>Where</th><th>Items</th><th>Paid by</th><th class="r">Total</th><th>Status</th></tr></thead><tbody id="sl-body"></tbody></table></section>
       <section id="sl-detail">${sel ? detail(sel) : '<div class="card muted">Tap an order to see everything on it.</div>'}</section></div>`);
   countUp(document.querySelector('.sales-stats'));
-  const draw = () => { const l = list(); $('sl-body').innerHTML = l.map(o => `<tr data-sale="${o.id}" tabindex="0" aria-selected="${o.id === salesSel}" style="${o.status === 'void' ? 'opacity:.65' : ''}"><td><b class="num" style="font-size:17px">#${o.id}</b></td><td class="num">${time(o)}</td><td>${esc(where(o))}</td><td style="max-width:320px;font-size:14px">${esc(items(o))}</td><td>${o.status === 'paid' ? (PAY_NAME[o.payment_method] || esc(o.payment_method || '')) : ''}</td><td class="r num"><b>${money(o.amount_due ?? o.total)}</b></td><td>${pill(o)}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${os.length ? 'No orders match.' : 'No orders on this day.'}</td></tr>`; };
+  const draw = () => { const l = list(); $('sl-body').innerHTML = l.map(o => `<tr data-sale="${o.id}" tabindex="0" aria-selected="${o.id === salesSel}" style="${o.status === 'void' ? 'opacity:.65' : ''}"><td><b class="num" style="font-size:17px">#${o.id}</b></td><td class="num">${time(o)}</td><td>${esc(where(o))}</td><td style="max-width:320px;font-size:14px">${esc(items(o))}</td><td>${o.status === 'paid' ? esc(payLabel(o)) : ''}</td><td class="r num"><b>${money(o.amount_due ?? o.total)}</b></td><td>${pill(o)}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${os.length ? 'No orders match.' : 'No orders on this day.'}</td></tr>`; };
   draw();
   $('sl-q').oninput = e => { salesQ = e.target.value; draw(); };
   $('sl-day').onchange = e => { if (e.target.value) { salesDay = e.target.value; salesSel = null; VIEWS.sales(); } };
@@ -2195,7 +2238,7 @@ VIEWS.sales = async () => {
     if (t.closest('[data-sale-chg]') && so) return changeOrderFlow(so, async (id, note) => { await VIEWS.sales(); const fresh = (await api.orders(salesDay).catch(() => [])).find(x => x.id === id); if (fresh) showReceiptSheet(fresh, { changed: true, noAuto: !prnCfg().auto, note, cashier: who(fresh.cashier) }); });
     if (r) { salesSel = +r.dataset.sale; await loadChanges(salesSel); $('sl-detail').innerHTML = detail(os.find(o => o.id === salesSel)); document.querySelectorAll('[data-sale]').forEach(x => x.setAttribute('aria-selected', String(+x.dataset.sale === salesSel))); if (innerWidth < 1100) $('sl-detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (t.closest('[data-sale-print]')) { try { window.print(); } catch (err) { toast('Printing is not allowed here. Use Download for Excel.'); } return; }
-    if (t.closest('[data-sale-csv]')) csvDownload(`SOGO sales ${salesDay}.csv`, [['Order','Time','Where','Items','Status','Paid by','Food and drinks','Bottle deposits','Total'], ...list().map(o => [o.id, time(o), where(o), items(o), ST_NAME[o.status] || o.status, o.status === 'paid' ? (PAY_NAME[o.payment_method] || o.payment_method) : '', r2(o.total), r2(o.deposits || 0), r2(o.amount_due ?? o.total)])]);
+    if (t.closest('[data-sale-csv]')) csvDownload(`SOGO sales ${salesDay}.csv`, [['Order','Time','Where','Items','Status','Paid by','Food and drinks','Bottle deposits','Total'], ...list().map(o => [o.id, time(o), where(o), items(o), ST_NAME[o.status] || o.status, o.status === 'paid' ? (payLabel(o)) : '', r2(o.total), r2(o.deposits || 0), r2(o.amount_due ?? o.total)])]);
   };
   $('view').onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-sale]')) e.target.click(); };
 };
@@ -3018,6 +3061,7 @@ VIEWS.close = async (date) => {
       <table><thead><tr><th>Paid by</th><th class="r">Till says</th><th class="r">Counted</th><th class="r">Gap</th></tr></thead><tbody>
       ${methods.map(([k, l]) => { const c = dc ? Number(dc[k] || 0) : null; return `<tr><td>${l}</td><td class="r num">${money(exp(k))}</td><td class="r">${dc ? `<span class="num">${money(c)}</span>` : `<input data-count="${k}" type="number" step="0.01" min="0" inputmode="decimal" aria-label="${l} counted" style="max-width:120px;text-align:right" value="${exp(k) ? '' : '0'}">`}</td><td class="r num" data-gap="${k}">${dc ? (Math.abs(c - exp(k)) < TOL ? '✓' : `<span class="pill ${c < exp(k) ? 'bad' : 'warn'}">${c - exp(k) > 0 ? '+' : ''}${n2(c - exp(k))}</span>`) : ''}</td></tr>`; }).join('')}
       <tr><td><b>Total</b></td><td class="r num"><b>${money(total)}</b></td><td class="r num"><b id="dc-sum">${dc ? money(methods.reduce((s, [k]) => s + Number(dc[k] || 0), 0)) : ''}</b></td><td></td></tr></tbody></table>
+      ${(() => { const g = {}; os.filter(o => o.status === 'paid' && o.money_to && o.money_to !== o.payment_method).forEach(o => { const k = `${payLabel(o)}|${o.money_to}`; g[k] = (g[k] || 0) + Number(o.amount_due ?? o.total ?? 0); }); const L = Object.entries(g); return L.length ? `<p class="muted" style="margin:0;font-size:14px">${L.map(([k, v]) => { const [lab, to] = k.split('|'); return `${esc(lab)}: ${money(v)} is counted under ${esc((MONEY_TO.find(x => x[0] === to) || [, to])[1])}`; }).join('. ')}.</p>` : ''; })()}
       ${depTaken || refunded ? `<p class="muted" style="margin:0;font-size:14px">Till says includes ${money(depTaken)} bottle deposits taken${refunded ? `, less ${money(refunded)} cash paid back for returned bottles` : ''}. Deposits are held for customers, not sales.</p>` : ''}
       ${dc ? '' : `<div><label for="dc-notes">Notes</label><textarea id="dc-notes" maxlength="500" placeholder="Explain any gap"></textarea></div><button class="btn maize" id="dc-close">Close the day</button>`}
       ${dc && !dc.signed_off_by && canDo('sign_off_day') ? `<button class="btn" id="dc-sign">Sign off this day</button>` : ''}
@@ -3430,7 +3474,8 @@ VIEWS.admin = async () => {
       <p class="muted" style="margin:0;font-size:14px">With a ZiG rate set, the till shows how much ZiG to take. A cash-up gap smaller than the allowed amount shows as a tick.</p><button class="btn">Save</button></form>`);
     $('f-till').onsubmit = e => { e.preventDefault(); const pm = [...document.querySelectorAll('[data-pm]:checked')].map(i => i.dataset.pm), ot = [...document.querySelectorAll('[data-ot]:checked')].map(i => i.dataset.ot);
       if (!pm.length) return toast('Keep at least one way to pay'); if (!ot.length) return toast('Keep at least one kind of order');
-      save({ 'till.payment_methods': pm, 'till.order_types': ot, 'money.zig_rate': Math.max(0, parseFloat($('t-zig').value) || 0), 'money.cash_gap_tolerance': Math.max(0, parseFloat($('t-tol').value) || 0) }); };
+      save({ 'till.payment_methods': pm, 'till.order_types': ot, 'money.zig_rate': Math.max(0, parseFloat($('t-zig').value) || 0), 'money.cash_gap_tolerance': Math.max(0, parseFloat($('t-tol').value) || 0) }).then(() => { $('f-payvia')?.remove(); payOptsEditor(save); }); };
+    payOptsEditor(save);
   }
   if (sec === 'report') {
     let T = repCfg();
