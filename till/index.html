@@ -1507,7 +1507,12 @@ function receiptHTML(m, paper) {
 function browserPrint(html) {
   return new Promise(ok => { const f = document.createElement('iframe'); f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0'; document.body.append(f);
     const d = f.contentDocument; d.open(); d.write(html); d.close();
-    const go = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch (e) { toast('Printing is blocked here. Use Download receipt.'); } setTimeout(() => { f.remove(); ok(); }, 1500); };
+    let done = false; // go runs once: the picture-loaded call and the 2.5 s back-up call used to both run, and the second one hit the removed frame
+    const go = () => { if (done) return; done = true; const w = f.contentWindow, framed = (() => { try { return window.self !== window.top; } catch (e) { return true; } })(), t0 = performance.now(); let failed = !w;
+      if (w) { try { w.focus(); w.print(); } catch (e) { failed = true; } }
+      // inside a preview window the browser can ignore print() without saying so: it returns at once instead of waiting for the print screen
+      if (failed || (framed && performance.now() - t0 < 60)) toast('This window cannot open the printer. Open the till in its own browser tab to print, or use Download receipt.');
+      setTimeout(() => { f.remove(); ok(); }, 1500); };
     const imgs = [...d.images]; if (!imgs.length) return setTimeout(go, 150); let n = 0; const one = () => { if (++n >= imgs.length) go(); }; imgs.forEach(im => im.complete ? one() : (im.onload = im.onerror = one)); setTimeout(go, 2500); });
 }
 async function receiptBlob(m, paper) {
