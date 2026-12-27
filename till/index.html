@@ -102,6 +102,17 @@ body.editing [data-wo]:hover{background:color-mix(in srgb,var(--maize) 22%,trans
 .rcpt-prev{background:#fff;border:1px dashed #bbb;border-radius:8px;padding:10px;font:12px/1.35 'Courier New',ui-monospace,monospace;white-space:pre;overflow:auto;max-height:46vh;color:#111;width:fit-content;max-width:100%;margin-inline:auto}
 .apv-card{width:min(340px,100%);border:2px solid var(--deep);border-radius:16px;padding:14px;display:grid;gap:6px;justify-items:center;text-align:center;background:#fff}
 
+/* no big empty areas: boxes in a settings section sit side by side; content further down is pointed out */
+.adm-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:14px;align-items:start}
+.adm-flow>*{min-width:0}.adm-flow>:not(.card):not(form):not(section){grid-column:1/-1}
+.adm-flow>.card:not(:only-child){max-width:none!important;margin:0!important}
+@media (min-width:1180px){.cb-recent{grid-column:span 2!important}}
+@media (min-width:1100px){#items-detail,#led-box{position:sticky;top:calc(var(--hh,64px) + 12px);max-height:calc(100svh - var(--hh,64px) - 24px);overflow:auto}}
+#more-below{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;border:0;border-radius:999px;padding:10px 18px;min-height:44px;font:inherit;font-weight:700;font-size:15px;color:#fff;background:linear-gradient(135deg,var(--cobalt),var(--cobalt-d));box-shadow:0 10px 24px -10px rgba(0,0,0,.55);cursor:pointer;display:flex;gap:8px;align-items:center;transition:opacity .2s,transform .2s}
+#more-below[hidden]{display:none}#more-below svg{width:18px;height:18px}
+@media (max-width:899px){#more-below{bottom:calc(84px + env(safe-area-inset-bottom))}}
+@media (prefers-reduced-motion:no-preference){#more-below{animation:mb-in .3s ease-out both}@keyframes mb-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translateX(-50%)}}}
+@media print{#more-below{display:none!important}}
 /* dashboard motion (back office only, SOGO colours): cards rise in one after another, bars grow, rings fill, numbers count up */
 @media (prefers-reduced-motion:no-preference){
   body.dash .sm-in{animation:sm-rise .42s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0ms)}
@@ -2303,6 +2314,18 @@ function smGlide(fromRect) { const nav = $('tabs'), a = nav && nav.querySelector
   nav.prepend(g); nav.classList.add('gliding');
   const an = g.animate([{ transform: `translate(${fromRect.left - to.left}px,${fromRect.top - to.top}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
   const done = () => { g.remove(); nav.classList.remove('gliding'); }; an.onfinish = done; an.oncancel = done; }
+/* "More below" button: shows while a back-office screen has more content further down, so nobody thinks the page ends at the screen edge */
+const MB_SKIP = new Set(['till', 'orders', 'kitchen']);
+let mbBtn = null, mbSeen = false;
+function mbCheck() { if (!mbBtn) { mbBtn = document.createElement('button'); mbBtn.id = 'more-below'; mbBtn.type = 'button'; mbBtn.hidden = true; mbBtn.innerHTML = 'More below <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    mbBtn.onclick = () => { scrollBy({ top: Math.round(innerHeight * 0.75), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }; document.body.append(mbBtn); }
+  const id = location.hash.slice(1), left = document.documentElement.scrollHeight - innerHeight - scrollY;
+  const show = !!staff && !MB_SKIP.has(id || smScreen) && left > 160 && !document.querySelector('.rec-dlg, .modal:not(.hidden)') && !document.body.classList.contains('menu-open');
+  mbBtn.hidden = !show; }
+let mbQ = false; const mbSoon = () => { if (mbQ) return; mbQ = true; requestAnimationFrame(() => { mbQ = false; mbCheck(); }); };
+addEventListener('scroll', mbSoon, { passive: true }); addEventListener('resize', mbSoon);
+new MutationObserver(mbSoon).observe($('view'), { childList: true, subtree: true });
+addEventListener('hashchange', () => setTimeout(mbCheck, 400));
 const stat = (label, v, tone) => `<div class="card"><div class="muted" style="font-size:14px">${esc(label)}</div><div class="num" style="font-family:'Big Shoulders Display',Impact,sans-serif;font-weight:800;font-size:30px;${tone === 'bad' ? 'color:var(--chilli)' : tone === 'good' ? 'color:var(--ok)' : ''}">${typeof v === 'number' ? money(v) : esc(v)}</div></div>`;
 const statRow = items => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:12px;margin-bottom:14px">${items.join('')}</div>`;
 
@@ -2644,7 +2667,7 @@ VIEWS.ledger = async () => {
       ${tb.filter(r => Number(r.debit) || Number(r.credit)).map(r => `<tr data-led="${r.account_id}" style="cursor:pointer" ${r.account_id === ledgerAcct ? 'aria-selected="true"' : ''}><td>${esc(r.code)}</td><td>${esc(r.account)}</td><td class="r num">${Number(r.debit) ? money(r.debit) : ''}</td><td class="r num">${Number(r.credit) ? money(r.credit) : ''}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No entries yet.</td></tr>'}
       <tr><td></td><td><b>Totals</b> ${Math.abs(D - C) < 0.01 ? '<span class="pill good">Balanced</span>' : '<span class="pill bad">Not balanced</span>'}</td><td class="r num"><b>${money(D)}</b></td><td class="r num"><b>${money(C)}</b></td></tr></tbody></table>
       <p class="muted" style="font-size:13px;margin:8px 0 0">Tap an account to see every entry in it.</p></section>
-    <section id="led-box">${ledgerAcct ? '<div class="card">' + loaderHTML() + '</div>' : '<div class="card muted">Tap an account to open its ledger.</div>'}</section></div>`);
+    <section id="led-box">${ledgerAcct ? '<div class="card">' + loaderHTML() + '</div>' : '<div class="card muted">Tap an account in the trial balance to open its ledger here.</div>'}</section></div>`);
   periodWire(VIEWS.ledger, () => csvDownload(`SOGO trial balance ${to}.csv`, [['Code','Account','Type','Debit','Credit'], ...tb.map(r => [r.code, r.account, r.type, r.debit, r.credit])]), e => { const r = e.target.closest('[data-led]'); if (r) { ledgerAcct = +r.dataset.led; VIEWS.ledger(); } });
   if (ledgerAcct) { const acc = tb.find(r => r.account_id === ledgerAcct); let lines = [];
     try { lines = (await api.glLines(null, to)).filter(l => l.account_id === ledgerAcct); } catch (e) { $('led-box').innerHTML = `<div class="card">Could not load: ${esc(errMsg(e))}</div>`; return; }
@@ -2710,7 +2733,7 @@ VIEWS.cashbank = async () => {
       <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="mv-f">From</label><select id="mv-f">${MONEY_KEYS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div><div><label for="mv-t">To</label><select id="mv-t">${MONEY_KEYS.map(([k, l]) => `<option value="${k}" ${k === 'bank' ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><div><label for="mv-a">Amount ($)</label><input id="mv-a" type="number" step="0.01" min="0"></div><div><label for="mv-d">Date</label><input id="mv-d" type="date" max="${today()}" value="${today()}"></div></div>
       <div><label for="mv-n">Note</label><input id="mv-n" maxlength="160" placeholder="Cash banked at CBZ"></div><button class="btn">Save</button></form>` : ''}
-    <section class="card scroll" style="grid-column:1/-1"><h2 style="font-size:24px;margin-bottom:6px">Recent tax payments and money moved</h2><table class="stack"><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th></tr></thead><tbody>
+    <section class="card scroll cb-recent" style="grid-column:1/-1"><h2 style="font-size:24px;margin-bottom:6px">Recent tax payments and money moved</h2><table class="stack"><thead><tr><th>Date</th><th>What</th><th class="r">Amount</th></tr></thead><tbody>
       ${[...tp.map(t => ({ d: t.paid_on, w: `${LIAB[t.liability]} paid from ${PAYM[t.method] || t.method}${t.reference ? ' · ' + t.reference : ''}`, a: t.amount, act: recBtns('taxpay', t.id) })), ...mv.map(m => ({ d: m.moved_on, w: `${MONEY_KEYS.find(x => x[0] === m.from_key)?.[1]} to ${MONEY_KEYS.find(x => x[0] === m.to_key)?.[1]}${m.note ? ' · ' + m.note : ''}`, a: m.amount, act: recBtns('move', m.id) }))].sort((a, b) => a.d < b.d ? 1 : -1).slice(0, 50).map(x => `<tr><td>${fmtDate(x.d)}</td><td>${esc(x.w)} ${x.act}</td><td class="r num">${money(x.a)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">None yet.</td></tr>'}</tbody></table></section></div>`);
   if ($('tx-l')) $('tx-l').onchange = e => { const o = e.target.selectedOptions[0].dataset.owe; $('tx-a').value = Number(o) > 0 ? o : ''; };
   if ($('f-tax')) $('f-tax').onsubmit = async e => { e.preventDefault(); const a = r2(parseFloat($('tx-a').value)); if (!(a > 0)) return toast('Fill in the amount');
@@ -2786,7 +2809,7 @@ VIEWS.items = async () => {
     <section id="items-detail"></section>
   </div>`);
   draw();
-  const detail = () => { const box = $('items-detail'); const r = rows.find(x => x.key === itemsF.sel); if (!r) { box.innerHTML = '<div class="card muted">Tap an item to see its details.</div>'; return; }
+  const detail = () => { const box = $('items-detail'); const r = rows.find(x => x.key === itemsF.sel); if (!r) { box.innerHTML = '<div class="card muted">Tap an item in the list to see its details here. This box follows you as you scroll.</div>'; return; }
     const rm = r.kind === 'stock' ? r.ref : null, m = r.kind === 'stock' ? null : r.ref;
     const fields = [];
     if (m) { fields.push(['Type', KIND[r.kind]], ['Group', m.category], ['On the menu', m.active === false ? 'No' : (m.status || 'Available')]); if (P) fields.push(['Selling price', money(r.price)]); if (C) fields.push([r.kind === 'drink' ? 'Cost per drink' : 'Cost per plate', r.cost != null ? money(r.cost) : 'Not known yet']); if (P && C && pct(r) != null) fields.push(['Profit per sale', `${money(r.price - r.cost)} (${pct(r)}%)`]);
@@ -3031,14 +3054,14 @@ VIEWS.empties = async () => {
     <form class="card grid" id="f-ereturn"><h2 style="font-size:26px">Empties back to Delta</h2><div><label for="er-mat">Brand</label><select id="er-mat">${opt}</select></div><div><label for="er-qty">Bottles returned</label><input id="er-qty" type="number" min="0" step="1" inputmode="numeric"></div><button class="btn">Record</button></form>
     <form class="card grid" id="f-ebroken"><h2 style="font-size:26px">Empty bottle broken</h2><div><label for="eb-mat">Brand</label><select id="eb-mat">${opt}</select></div><div><label for="eb-qty">How many</label><input id="eb-qty" type="number" min="0" step="1" inputmode="numeric"></div><div><label for="eb-photo">Photo (required)</label><input id="eb-photo" type="file" accept="image/*" capture="environment"></div><button class="btn">Record</button></form>
   </div>
-  ${canDo('adjust_stock') ? `<form class="card grid" id="f-eadj" style="margin-top:14px;max-width:520px"><h2 style="font-size:26px">Correct empties</h2><p class="muted" style="margin:0">For a wrong opening count or a mistake. The correction is kept on record with your name and reason.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:14px;margin-top:14px;align-items:start">${canDo('adjust_stock') ? `<form class="card grid" id="f-eadj"><h2 style="font-size:26px">Correct empties</h2><p class="muted" style="margin:0">For a wrong opening count or a mistake. The correction is kept on record with your name and reason.</p>
     <div class="grid" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><div><label for="ea-mat">Brand</label><select id="ea-mat">${opt}</select></div><div><label for="ea-dir">Change</label><select id="ea-dir"><option value="empties_adjust_in">Add</option><option value="empties_adjust_out">Take off</option></select></div><div><label for="ea-qty">How many</label><input id="ea-qty" type="number" min="1" step="1" inputmode="numeric"></div></div>
     <div><label for="ea-why">Reason (required)</label><input id="ea-why" maxlength="200"></div><button class="btn">Save correction</button></form>` : ''}
-  ${canDo('edit_menu') && em.length ? `<form class="card grid" id="f-deposit" style="margin-top:14px;max-width:520px"><h2 style="font-size:26px">Deposit per empty bottle</h2>
+  ${canDo('edit_menu') && em.length ? `<form class="card grid" id="f-deposit"><h2 style="font-size:26px">Deposit per empty bottle</h2>
     <p class="muted" style="margin:0">What one empty bottle is worth. The till adds it when a customer takes a bottle away without swapping, and pays it back when the bottle returns. Missing empties are valued at this price.</p>
     <table><tbody>${em.map(m => `<tr><td><b>${esc(m.name)}</b></td><td class="r"><label for="dp-${m.raw_material_id}" class="hidden">${esc(m.name)} deposit</label><span class="row" style="justify-content:flex-end;gap:6px;flex-wrap:nowrap">$<input id="dp-${m.raw_material_id}" data-dep="${m.raw_material_id}" type="number" step="0.01" min="0" inputmode="decimal" value="${Number(m.empty_deposit || 0).toFixed(2)}" style="max-width:110px;text-align:right"></span></td></tr>`).join('')}</tbody></table>
     <button class="btn">Save deposits</button>
-    <p class="muted" style="margin:0;font-size:13px">Only returnable bottles are listed. To make a drink returnable, open Menu & recipes, Stock items, and set its container to Returnable glass.</p></form>` : ''}
+    <p class="muted" style="margin:0;font-size:13px">Only returnable bottles are listed. To make a drink returnable, open Menu & recipes, Stock items, and set its container to Returnable glass.</p></form>` : ''}</div>
   <p class="muted">Full bottles, flat bottles for Delta and breakages of full bottles are under <a href="#stock">Stock</a>.</p>`);
   if ($('f-deposit')) $('f-deposit').onsubmit = async e => { e.preventDefault(); const ins = [...document.querySelectorAll('[data-dep]')];
     if (ins.some(i => i.value === '' || !(parseFloat(i.value) >= 0))) return toast('Fill in every deposit (0 if none)');
@@ -3228,7 +3251,8 @@ VIEWS.expenses = async () => {
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;align-items:start">
     ${canDo('expenses') ? `<form class="card grid" id="f-exp"><h2 style="font-size:26px">Add an expense</h2>
       <div class="grid two-up"><div><label for="x-date">Date</label><input id="x-date" type="date" max="${today()}" value="${today()}"></div><div><label for="x-amt">Amount ($)</label><input id="x-amt" type="number" step="0.01" min="0" inputmode="decimal"></div></div>
-      <div><label for="x-cat">Type</label><select id="x-cat">${cats.filter(c => c.active !== false).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label for="x-cat">Type</label><select id="x-cat">${cats.filter(c => c.active !== false).map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}${canDo('manage_expense_types') ? '<option value="new">+ Add a new type…</option>' : ''}</select>
+        <div id="x-newcat-wrap" class="hidden" style="margin-top:8px"><label for="x-newcat">Name of the new type</label><input id="x-newcat" maxlength="60" placeholder="e.g. Security, Gas, Cleaning"></div></div>
       <div><label for="x-paid">Paid by</label><select id="x-paid">${PAID_BY_OPTS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
       <div><label for="x-sup">Paid to (optional)</label><select id="x-sup"><option value="">—</option>${cache.suppliers.filter(x => x.active !== false).map(s2 => `<option value="${s2.id}">${esc(s2.name)}</option>`).join('')}</select></div>
       <div><label for="x-note">Note</label><input id="x-note" maxlength="200"></div>
@@ -3237,10 +3261,28 @@ VIEWS.expenses = async () => {
       <div style="width:min(190px,100%)"><label for="x-month">Month</label><input id="x-month" type="month" max="${today().slice(0, 7)}" value="${expMonth}"></div></div>
       <table class="stack"><thead><tr><th>Date</th><th>Type</th><th>Paid by</th><th>Paid to</th><th>Note</th><th class="r">Amount</th>${acts ? '<th></th>' : ''}</tr></thead><tbody>${ex.map(x => `<tr><td>${fmtDate(x.spent_on)}</td><td>${esc(cname(x.category_id))}</td><td>${esc(pname(x.paid_by))}</td><td>${esc(sname(x.supplier_id))}</td><td>${esc(x.note || '')}</td><td class="r num">${money(x.amount)}</td>${acts ? `<td class="r">${recBtns('expense', x.id)}</td>` : ''}</tr>`).join('') || `<tr><td colspan="${acts ? 7 : 6}" class="muted">No expenses in this month.</td></tr>`}</tbody></table>
       ${acts ? '' : '<p class="muted" style="font-size:13px;margin:8px 0 0">To change or remove an expense, ask the owner for the permission.</p>'}</section>
+    ${canDo('manage_expense_types') ? `<section class="card" id="x-types"><h2 style="font-size:24px;margin-bottom:4px">Expense types</h2><p class="muted" style="margin:0 0 8px;font-size:14px">Add, rename or remove the types in the list above. A type already used keeps its old expenses and is just taken out of the list.</p>
+      <div style="display:grid;gap:8px">${cats.map(c => `<div data-cid="${c.id}" style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--line);${c.active === false ? 'opacity:.6' : ''}"><input data-cf="name" value="${esc(c.name)}" maxlength="60" aria-label="Expense type name" style="min-width:0"><span class="rec-acts" style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button type="button" class="btn small ghost" data-save-cat="${c.id}">Save</button>${c.active === false ? `<button type="button" class="btn small ghost" data-use-cat="${c.id}">Use again</button>` : recBtns('etype', c.id)}</span>${c.active === false ? '<span class="pill" style="justify-self:start">Not in use</span>' : ''}</div>`).join('')}</div>
+      <form id="f-xaddcat" class="row" style="gap:8px;margin-top:10px;flex-wrap:nowrap"><label for="xa-name" class="hidden">New expense type</label><input id="xa-name" maxlength="60" placeholder="New type, e.g. Security" style="flex:1;min-width:0"><button class="btn small">Add</button></form></section>` : ''}
   </div>`);
+  REC.etype = { removePerm: 'manage_expense_types', remove: id => api.removeRecord('expense_type', +id), after: () => VIEWS.expenses(), archivedMsg: 'Expenses already use this type, so it was taken out of the list. Old expenses keep it.' };
+  const sameName = (name, id) => cats.some(c => c.id !== id && c.name.trim().toLowerCase() === name.toLowerCase());
+  if ($('x-cat')) $('x-cat').onchange = e => { const nw = e.target.value === 'new'; $('x-newcat-wrap').classList.toggle('hidden', !nw); if (nw) $('x-newcat').focus(); };
+  if ($('x-types')) { $('x-types').onclick = async e => { const bc = e.target.closest('[data-save-cat]'), uc = e.target.closest('[data-use-cat]');
+      if (uc) { try { await api.updateExpenseCat(+uc.dataset.useCat, { active: true }); toast('Back in the list'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } return; }
+      if (bc) { const r = bc.closest('[data-cid]'), id = +r.dataset.cid, name = r.querySelector('[data-cf=name]').value.trim(); if (!name) return toast('Fill in the name'); if (sameName(name, id)) return toast(`There is already a type called "${name}"`);
+        try { await api.updateExpenseCat(id, { name }); toast('Type renamed. Old expenses show the new name.'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } } };
+    $('f-xaddcat').onsubmit = async e => { e.preventDefault(); const name = $('xa-name').value.trim(); if (!name) return toast('Fill in the name'); if (sameName(name)) return toast(`There is already a type called "${name}"`);
+      try { await api.addExpenseCat({ name }); toast('Expense type added'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } }; }
   $('x-month').onchange = e => { if (/^\d{4}-\d{2}$/.test(e.target.value)) { expMonth = e.target.value; VIEWS.expenses(); } };
-  if ($('f-exp')) $('f-exp').onsubmit = async e => { e.preventDefault(); const amt = parseFloat($('x-amt').value); if (!(amt > 0)) return toast('Fill in the amount'); if (!$('x-cat').value) return toast('Add an expense type first (Admin > Settings > Lists)');
-    try { await api.addExpense({ spent_on: $('x-date').value || today(), category_id: +$('x-cat').value, supplier_id: $('x-sup').value ? +$('x-sup').value : null, amount: amt, note: $('x-note').value.trim() || null, paid_by: $('x-paid').value }); toast('Expense saved'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
+  if ($('f-exp')) $('f-exp').onsubmit = async e => { e.preventDefault(); const amt = parseFloat($('x-amt').value); if (!(amt > 0)) return toast('Fill in the amount'); if (!$('x-cat').value) return toast('Add an expense type first (Expense types, on this page)');
+    let catId = +$('x-cat').value;
+    if ($('x-cat').value === 'new') { const nm = $('x-newcat').value.trim(); if (!nm) { $('x-newcat').focus(); return toast('Type the name of the new expense type'); }
+      const ex0 = cats.find(c => c.name.trim().toLowerCase() === nm.toLowerCase());
+      if (ex0) { if (ex0.active === false) { try { await api.updateExpenseCat(ex0.id, { active: true }); } catch (err) { return toast('Not saved: ' + errMsg(err)); } } catId = ex0.id; }
+      else { try { const r = await api.addExpenseCat({ name: nm }); catId = r.id; } catch (err) { return toast('Type not added: ' + errMsg(err)); } } }
+    if (!catId) return toast('Choose the type of expense');
+    try { await api.addExpense({ spent_on: $('x-date').value || today(), category_id: catId, supplier_id: $('x-sup').value ? +$('x-sup').value : null, amount: amt, note: $('x-note').value.trim() || null, paid_by: $('x-paid').value }); toast('Expense saved'); VIEWS.expenses(); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
 };
 
 /* ---------- Menu & recipes ---------- */
@@ -3338,7 +3380,7 @@ VIEWS.admin = async () => {
   const nav = pageSecs.length < 2 ? '' : `<nav style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:12px;scrollbar-width:thin" aria-label="Admin sections">${ADMIN_SECS.filter(([k]) => pageSecs.includes(k)).map(([k, l]) => `<button class="btn small ${adminSec === k ? '' : 'ghost'}" data-sec="${k}" aria-pressed="${adminSec === k}" style="flex:none;white-space:nowrap">${l}</button>`).join('')}</nav>`;
   const head = title(ADMIN_TITLES[page][0], ADMIN_TITLES[page][1]);
   const save = async (obj, msg) => { try { await api.saveSettings(obj); Object.assign(S, obj); applyLook(); toast(msg || 'Saved'); } catch (err) { toast('Not saved: ' + errMsg(err)); } };
-  const box = (inner) => setView(head + nav + inner);
+  const box = (inner) => setView(head + nav + `<div class="adm-flow">${inner}</div>`);
   const sec = adminSec;
   if (sec === 'switches') {
     box(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:14px">${SWITCHES.map(([g, items]) => `<section class="card"><h2 style="font-size:24px;margin-bottom:6px">${g}</h2>${items.map(([k, l, h]) => `<label style="display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line);font-weight:500;margin:0"><input type="checkbox" data-sw="${k}" ${S[k] ? 'checked' : ''} style="width:22px;min-height:22px;margin-top:2px;flex:none"><span><b>${esc(l)}</b>${h ? `<div class="muted" style="font-size:14px;font-weight:400">${esc(h)}</div>` : ''}</span></label>`).join('')}</section>`).join('')}</div>
