@@ -1467,7 +1467,8 @@ function receiptRows(m) {
   R.push({ t: m.biz, a: 'c', b: 1, big: 1 }); if (m.address) R.push({ t: m.address, a: 'c' }); if (m.phone) R.push({ t: 'Tel ' + m.phone, a: 'c' }); if (m.header) R.push({ t: m.header, a: 'c' });
   if (m.reprint) R.push({ t: '*** COPY ***', a: 'c', b: 1 }); if (m.changed) R.push({ t: '*** CHANGED ORDER ***', a: 'c', b: 1 });
   R.push({ hr: 1 }); R.push({ l: 'Order ' + m.no, r: m.date, b: 1 }); R.push({ l: m.time + (m.where ? ' - ' + m.where : '') }); if (m.cashier) R.push({ l: 'Served by ' + m.cashier }); R.push({ hr: 1 });
-  m.lines.forEach(l => { R.push({ l: `${l.qty} x ${l.name}`, r: amt(l.qty * l.price) }); if (l.qty > 1) R.push({ l: `    @ ${amt(l.price)}`, small: 1 }); });
+  // free lines (e.g. takeaway packaging with no charge) stay on the order for stock but are left off the receipt
+  m.lines.filter(l => l.price > 0).forEach(l => { if (l.qty > 1) { R.push({ t: `${l.qty} x ${l.name}` }); R.push({ l: `    @ ${amt(l.price)}`, r: amt(l.qty * l.price) }); } else R.push({ l: `1 x ${l.name}`, r: amt(l.price) }); });
   R.push({ hr: 1 });
   if (m.deposits) { R.push({ l: 'Food and drinks', r: amt(m.total) }); R.push({ l: 'Bottle deposits', r: amt(m.deposits) }); }
   R.push({ l: 'TOTAL', r: amt(m.due), b: 1, big: 1 });
@@ -1478,9 +1479,9 @@ function receiptRows(m) {
   return R;
 }
 function wrapText(t, w) { const out = []; let line = ''; String(t).split(/\s+/).forEach(word => { while (word.length > w) { if (line) { out.push(line); line = ''; } out.push(word.slice(0, w)); word = word.slice(w); } if (!word) return; if ((line + ' ' + word).trim().length > w) { out.push(line); line = word; } else line = (line + ' ' + word).trim(); }); if (line) out.push(line); return out.length ? out : ['']; }
-function receiptText(rows, W) { // returns [{ s, b, big, a }]
+function receiptText(rows, W, thermal) { // returns [{ s, b, big, a }]; thermal: big lines keep the full width (printed double height only)
   const out = [];
-  rows.forEach(r => { const w = r.big ? Math.floor(W / 2) : W;
+  rows.forEach(r => { const w = r.big && !thermal ? Math.floor(W / 2) : W;
     if (r.hr) return out.push({ s: '-'.repeat(W) });
     if (r.t != null) return wrapText(ascii(r.t), w).forEach(x => out.push({ s: x, b: r.b, big: r.big, a: r.a || 'l' }));
     const L = ascii(r.l || ''), Rt = ascii(r.r || '');
@@ -1492,10 +1493,14 @@ function receiptText(rows, W) { // returns [{ s, b, big, a }]
 const receiptPreview = m => { const paper = prnCfg().paper; return (m.logo ? `<img src="${esc(m.logo)}" alt="" style="display:block;margin:0 auto 6px;max-height:56px;max-width:50%;object-fit:contain" onerror="this.remove()">` : '') + receiptText(receiptRows(m), COLS(paper)).map(l => `<div style="${l.a === 'c' ? 'text-align:center;' : ''}${l.b ? 'font-weight:700;' : ''}${l.big ? 'font-size:2em;line-height:1.15;' : ''}">${esc(l.s) || '&nbsp;'}</div>`).join(''); };
 const COLS = paper => Number(paper) === 80 ? 48 : 32;
 function escposBytes(m, paper) {
-  const lines = receiptText(receiptRows(m), COLS(paper)), b = [0x1b, 0x40, 0x1b, 0x74, 0x00];
+  // Made for cheap printers too: no line fills the full width (many then add a blank line), centring is done with spaces,
+  // big text is double height only (same width, so the layout holds if the printer ignores it), and plain line feeds at the end
+  // push the last line out (otherwise it can come out at the top of the next receipt).
+  const W = COLS(paper) - 1, lines = receiptText(receiptRows(m), W, true), b = [0x1b, 0x40, 0x1b, 0x74, 0x00, 0x1b, 0x61, 0x00];
   const push = str => { for (let i = 0; i < str.length; i++) b.push(str.charCodeAt(i) & 0x7f); };
-  lines.forEach(l => { b.push(0x1b, 0x61, l.a === 'c' ? 1 : 0, 0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x11 : 0x00); push(l.s); b.push(0x0a); });
-  b.push(0x1b, 0x45, 0, 0x1d, 0x21, 0, 0x1b, 0x61, 0, 0x1b, 0x64, 4, 0x1d, 0x56, 0x42, 0x00);
+  lines.forEach(l => { const t = l.a === 'c' ? ' '.repeat(Math.max(0, Math.floor((W - l.s.length) / 2))) + l.s : l.s;
+    b.push(0x1b, 0x45, l.b ? 1 : 0, 0x1d, 0x21, l.big ? 0x01 : 0x00); push(t.replace(/\s+$/, '')); b.push(0x0a); });
+  b.push(0x1b, 0x45, 0, 0x1d, 0x21, 0, 0x0a, 0x0a, 0x0a, 0x0a, 0x0a, 0x1d, 0x56, 0x01);
   return new Uint8Array(b);
 }
 function receiptHTML(m, paper) {
