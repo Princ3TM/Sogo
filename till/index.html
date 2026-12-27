@@ -2434,7 +2434,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem(k); return v ? 
 const isNetErr = e => !navigator.onLine || /fetch|network|load failed|timed? ?out|ERR_|Failed to send/i.test(String(e?.message || e || ''));
 const CONTAINER = { returnable: 'Returnable glass (deposit)', nrb: 'Non-returnable glass (NRB)', pet: 'Plastic (PET)', can: 'Can', none: 'Not a bottle' };
 const PERMS = [['take_orders','Ring up orders on the till','Till'],['take_payment','Take payment','Till'],['void_orders','Void orders','Till'],['approve_changes','Approve voids and order changes (PIN, QR card or NFC card)','Till'],['deposit_refund','Pay back bottle deposits','Till'],['mark_ready','Mark orders ready or served','Orders'],
-  ['record_deliveries','Record deliveries in','Stock'],['issue_to_kitchen','Take meat out of the fridge','Stock'],['record_waste','Record waste, breakage, flats and empties','Stock'],['stock_take','Do stock takes and counts','Stock'],['sign_off_stock','Sign off stock takes','Stock'],['adjust_stock','Correct stock (opening stock, mistakes)','Stock'],['manage_suppliers','Add, change and remove suppliers','Stock'],['purchase_orders','Make purchase orders and record supplier bills','Stock'],['opening_stock','Enter opening stock','Stock'],['approve_opening_stock','Approve opening stock','Stock'],
+  ['record_deliveries','Record deliveries in','Stock'],['issue_to_kitchen','Take meat out of the fridge','Stock'],['record_waste','Record waste, breakage, flats and empties','Stock'],['stock_take','Do stock takes and counts','Stock'],['sign_off_stock','Sign off stock takes','Stock'],['adjust_stock','Correct stock (opening stock, mistakes)','Stock'],['manage_suppliers','Add, change and remove suppliers','Stock'],['see_all_sales',"See everyone's sales (not only their own)",'Till'],['purchase_orders','Make purchase orders and record supplier bills','Stock'],['opening_stock','Enter opening stock','Stock'],['approve_opening_stock','Approve opening stock','Stock'],
   ['close_day','Cash up and close the day','Money'],['sign_off_day','Sign off the day','Money'],['expenses','Record expenses','Money'],['edit_expenses','Change expenses and supplier payments','Money'],['delete_expenses','Remove expenses and supplier payments','Money'],['manage_expense_types','Add, rename and remove expense types','Money'],['view_reports','See reports','Money'],
   ['edit_menu','Change menu, prices, recipes and stock items','Setup'],['delete_menu','Remove dishes, drinks and stock items','Setup'],['admin_settings','Change admin settings (switches, business details, lists, locks)','Setup'],
   ['see_costs','See purchase prices, costs, profit and stock values','Items'],['see_stock','See how much stock is left','Items'],['see_sale_prices','See selling prices on the Items page','Items'],
@@ -2582,6 +2582,10 @@ const live = {
   payments: date => q(sb.from('v_payments_by_day').select('*').eq('business_date', date)),
   itemSales: (from, to) => q(sb.from('v_daily_item_sales').select('*').gte('business_date', from).lte('business_date', to)),
   dayClose: date => q(sb.from('day_closes').select('*').eq('business_date', date).maybeSingle()),
+  dayCloseChanges: date => q(sb.from('day_close_changes').select('*').eq('business_date', date).order('id', { ascending: false })),
+  declineDay: (date, reason) => q(sb.rpc('decline_day_close', { p_date: date, p_reason: reason })),
+  amendDay: (date, counts, reason) => q(sb.rpc('amend_day_close', { p_date: date, p_counts: counts, p_reason: reason })),
+  authorizeOverride: (kind, method, secret, reason, detail) => q(sb.rpc('authorize_override', { p_kind: kind, p_method: method, p_secret: secret ?? null, p_reason: reason, p_detail: detail || {} })),
   closeDay: row => q(sb.from('day_closes').insert(row).select('business_date')),
   signOff: date => q(sb.from('day_closes').update({ signed_off_by: staff.id }).eq('business_date', date).select('business_date')).then(r => { if (!r.length) throw new Error('Only the owner or manager can sign off'); }),
   summary: (from, to) => q(sb.from('v_daily_summary').select('*').gte('business_date', from).lte('business_date', to).order('business_date')),
@@ -2814,6 +2818,7 @@ function makeDemo() {
   const osLine = l => { const m = mats.find(k => k.id === l.raw_material_id), sc = canDo('see_costs'); return { ...l, item: m.name, category: m.category, unit: m.count_by, unit_cost: sc ? l.unit_cost : null, line_value: sc && l.unit_cost != null ? Math.round(l.qty * l.unit_cost * 100) / 100 : null, has_cost: l.unit_cost != null }; };
   const osView = s => { const ls = olines.filter(l => l.sheet_id === s.id).map(osLine); return { ...s, lines: ls.length, missing_costs: ls.filter(l => l.qty > 0 && !l.has_cost).length, value: canDo('see_costs') ? ls.reduce((a, l) => a + (l.line_value || 0), 0) : null }; };
   const osEditable = s => s && (['draft','rejected'].includes(s.status) || (s.status === 'submitted' && canDo('approve_opening_stock')));
+  const dcChanges = [];
   const D = {
     async purchaseOrders() { return pos.map(poView).sort((a, b) => b.id - a.id); },
     async poLines(ids) { return polines.filter(l => ids.includes(l.po_id)).map(polView); },
@@ -2928,6 +2933,10 @@ function makeDemo() {
     async payments(date) { const g = {}; paid().filter(o => o.business_date === date).forEach(o => { const k = o.money_to || o.payment_method; g[k] = g[k] || { payment_method: k, orders: 0, amount: 0, deposits: 0 }; g[k].orders++; g[k].amount += o.amount_due; g[k].deposits += o.deposits; }); return Object.values(g); },
     async itemSales(from, to) { return itemSalesRange(from, to); },
     async dayClose(date) { return closes.find(c => c.business_date === date) || null; },
+    async dayCloseChanges(date) { return dcChanges.filter(c => c.business_date === date).slice().reverse(); },
+    async declineDay(date, reason) { if (!canDo('sign_off_day')) throw new Error('Only a manager can send a cash-up back'); const i = closes.findIndex(c => c.business_date === date); if (i < 0) throw new Error('This day has not been closed yet'); dcChanges.push({ id: dcChanges.length + 1, business_date: date, action: 'declined', reason, before: { ...closes[i] }, changed_by: staff.id, changed_by_name: staff.name, created_at: new Date().toISOString() }); closes.splice(i, 1); },
+    async amendDay(date, counts, reason) { if (!canDo('sign_off_day')) throw new Error('Only a manager can amend a cash-up'); const c = closes.find(x => x.business_date === date); if (!c) throw new Error('This day has not been closed yet'); const before = { ...c }; Object.keys(counts).forEach(k => { if (!(counts[k] >= 0)) throw new Error('Counted amounts must be 0 or more'); c[k] = counts[k]; }); c.amended_by = staff.id; c.amended_at = new Date().toISOString(); dcChanges.push({ id: dcChanges.length + 1, business_date: date, action: 'amended', reason, before, after: { ...c }, changed_by: staff.id, changed_by_name: staff.name, created_at: new Date().toISOString() }); },
+    async authorizeOverride(kind, method, secret, reason, detail) { const r = await this.authorizeChange(null, 'override', method, secret); if (!r.ok) return r; return { ok: true, id: Date.now(), approver: r.approver }; },
     async closeDay(row) { if (closes.find(c => c.business_date === row.business_date)) throw new Error('That day is already closed'); closes.push({ ...row, signed_off_by: null }); logAudit('day_closes', 'INSERT', row.business_date, null, { cash: row.cash, ecocash: row.ecocash, swipe: row.swipe, zig: row.zig, pos_total: row.pos_total, notes: row.notes || null }); },
     async signOff(date) { if (!['owner','manager'].includes(staff.role)) throw new Error('Only the owner or manager can sign off'); closes.find(c => c.business_date === date).signed_off_by = 'demo'; logAudit('day_closes', 'UPDATE', date, { signed_off: false }, { signed_off: true }); },
     async summary(from, to) {
@@ -3770,6 +3779,33 @@ async function submitTicket(status, pay) { // returns { id } or { kept }
   } catch (e) { toast('Not saved: ' + errMsg(e)); return null; }
 }
 
+/* ---------- Stock must not go below zero without a manager's approval and a reason ---------- */
+const OUT_KINDS = ['waste', 'breakage', 'write_off', 'flat_pending', 'flat_refused', 'issue_to_kitchen', 'adjust_out'];
+let lastStock = [];
+async function freshStock() { try { lastStock = await Promise.race([api.stock(), new Promise((_, j) => setTimeout(() => j(new Error('slow')), 5000))]); } catch (e) {} return lastStock; }
+function saleNeeds(lines) { const need = {}; (lines || []).forEach(l => cache.recipes.filter(r => r.menu_item_id === l.menu_item_id).forEach(r => { const m = cache.materials.find(x => x.id === r.raw_material_id); if (!m || m.kitchen_issue) return; need[m.id] = (need[m.id] || 0) + Number(r.qty_per_plate) * Number(l.qty); })); return need; }
+async function stockGuard(need, kind, what) { // resolves { ok: true, override_id?, note? } to go ahead, or null if stopped
+  const ids = Object.keys(need).map(Number).filter(id => need[id] > 0); if (!ids.length) return { ok: true };
+  const st = await freshStock(); if (!st.length) return { ok: true };
+  const short = ids.map(id => { const s = st.find(x => (x.raw_material_id ?? x.id) === id); if (!s) return null; const have = Number(s.on_hand_now), after = Math.round((have - need[id]) * 1000) / 1000; return after < 0 ? { id, name: s.name, unit: s.unit, have, need: Math.round(need[id] * 1000) / 1000, after } : null; }).filter(Boolean);
+  if (!short.length) return { ok: true };
+  return new Promise(resolve => { let done = false;
+    const box = sheet(`<div class="row" style="justify-content:space-between;align-items:flex-start;gap:8px"><div><h2 style="font-size:26px">Not enough stock</h2><div class="muted">${esc(what)} would take stock below zero</div></div><button class="btn small ghost" data-sheet-x aria-label="Close">✕</button></div>
+      <table><thead><tr><th>Item</th><th class="r">In stock</th><th class="r">Needs</th><th class="r">Would be</th></tr></thead><tbody>${short.map(x => `<tr><td>${esc(x.name)}</td><td class="r num">${n2(x.have)} ${esc(ul(x.unit))}</td><td class="r num">${n2(x.need)}</td><td class="r num"><b style="color:var(--chilli)">${n2(x.after)}</b></td></tr>`).join('')}</tbody></table>
+      <p class="muted" style="margin:0;font-size:14px">Usually a delivery was not recorded, or the last count was wrong. A manager must approve this with a reason. It is kept on record.</p>
+      <div><label for="ng-why">Reason (required)</label><input id="ng-why" maxlength="200" placeholder="e.g. Delta delivery came, not recorded yet"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-ng-go>Ask a manager to approve</button><button class="btn ghost" data-sheet-x>Cancel</button></div>`);
+    box._onclose = () => { if (!done) resolve(null); };
+    setTimeout(() => box.querySelector('#ng-why')?.focus(), 50);
+    box.querySelector('[data-ng-go]').onclick = async () => { const why = box.querySelector('#ng-why').value.trim(); if (why.length < 3) { box.querySelector('#ng-why').focus(); return toast('Give the reason'); }
+      const detail = { items: short.map(x => ({ item: x.name, in_stock: x.have, needs: x.need, would_be: x.after })) };
+      if (!navigator.onLine) { if (!canDo('approve_changes')) return toast('No internet: only a manager signed in on this till can approve this now'); done = true; box.close(); return resolve({ ok: true, note: `Below zero, approved by ${staff.name} (offline): ${why}` }); }
+      done = true; box.close();
+      const r = await requestApproval({ _auth: (m, sc) => api.authorizeOverride(kind, m, sc, why, detail) }, 'override', `${what}: stock below zero. Reason: ${why}`);
+      resolve(r && r.ok ? { ok: true, override_id: r.id || null } : null); };
+  });
+}
+
 /* ---------- Payment ---------- */
 function openPay(target, total) {
   payFor = target; payFor.total = total;
@@ -3885,9 +3921,14 @@ $('pay-confirm').onclick = async () => {
   const vc = payOpts(payMethod), via = vc.options.length ? vc.options[payVia] : null;
   if (vc.options.length && !via) { const w = $('pay-via'); $('via-err').textContent = 'Choose how the customer paid'; w.classList.remove('apv-shake'); void w.offsetWidth; w.classList.add('apv-shake'); toast('Choose how the customer paid'); return; }
   const ref = vc.ref ? $('pay-ref').value.trim().slice(0, 60) : (payMethod === 'zig' && zigRate > 0 ? `ZiG ${rawTender.toFixed(2)} @ ${zigRate}` : '');
+  const needLines = payFor.kind === 'order' ? (payFor.order.lines || []) : ticketPayload('open').lines;
+  const ng = await stockGuard(saleNeeds(needLines), 'negative_stock_sale', payFor.kind === 'order' ? `Order #${payFor.order.id}` : 'This sale');
+  if (!ng) return;
   $('pay-confirm').disabled = true;
   try {
     const pay = { status: 'paid', payment_method: payMethod, amount_tendered: tenderedUsd };
+    if (ng.override_id) pay.override_id = ng.override_id;
+    if (ng.note) pay.note = String(ng.note).slice(0, 300);
     if (via) { pay.pay_via = String(via.label).trim().slice(0, 60); if (MONEY_TO.some(([k]) => k === via.to)) pay.money_to = via.to; }
     if (ref) pay.pay_ref = ref;
     let label, done;
@@ -4111,7 +4152,7 @@ function requestApproval(order, action, what) {
     box._onclose = () => { stopAll(); if (!done) resolve(null); };
     const fail = msg => { err.textContent = msg; const d = box.querySelector('[role=dialog]'); d.classList.remove('apv-shake'); void d.offsetWidth; d.classList.add('apv-shake'); };
     const submit = async (method, secret) => { if (busy) return; busy = true; err.textContent = 'Checking…';
-      try { const r = await api.authorizeChange(order.id, action, method, secret); if (!r || !r.ok) { busy = false; pin = ''; drawPin(); return fail(r?.message || 'Not approved'); }
+      try { const r = await (order && order._auth ? order._auth(method, secret) : api.authorizeChange(order.id, action, method, secret)); if (!r || !r.ok) { busy = false; pin = ''; drawPin(); return fail(r?.message || 'Not approved'); }
         done = true; stopAll(); box.close(); toast(`Approved by ${r.approver || 'manager'}`); resolve(r); }
       catch (e) { busy = false; fail(errMsg(e)); } };
     const drawPin = () => { if (tab !== 'pin') return; body.innerHTML = `<div class="grid" style="gap:10px"><div class="apv-dots" aria-hidden="true">${Array.from({ length: Math.max(4, pin.length) }, (_, i) => `<i class="${i < pin.length ? 'on' : ''}"></i>`).join('')}</div>
@@ -5074,7 +5115,8 @@ VIEWS.stock = async () => {
     const g = s => box.querySelector(s); g('#l-kind').onchange = () => { g('#l-need').textContent = g('#l-kind').value === 'breakage' ? '(needed for a broken bottle)' : '(optional)'; };
     box.querySelector('form').onsubmit = async e => { e.preventDefault(); const qty = parseFloat(g('#l-qty').value); if (!(qty > 0)) return toast('Fill in how many'); const kind = g('#l-kind').value, f = g('#l-photo').files[0];
       if (kind === 'breakage' && !f) return toast('Take a photo of the broken bottle first'); if (g('#l-note').value.trim().length < 3) return toast('Give a short reason for the loss'); const btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
-      try { const blob = f ? await shrinkPhoto(f) : null; await api.logEvent({ raw_material_id: +g('#l-mat').value, kind, qty, note: g('#l-note').value.trim() || null, happened_on: today() }, blob); recClose(); toast('Recorded'); VIEWS.stock(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } }; };
+      const ng = OUT_KINDS.includes(kind) ? await stockGuard({ [+g('#l-mat').value]: qty }, 'negative_stock_out', g('#l-kind').selectedOptions[0].textContent) : { ok: true }; if (!ng) { btn.disabled = false; return; }
+      try { const blob = f ? await shrinkPhoto(f) : null; await api.logEvent({ raw_material_id: +g('#l-mat').value, kind, qty, note: [g('#l-note').value.trim(), ng.note].filter(Boolean).join(' · ') || null, happened_on: today(), ...(ng.override_id ? { override_id: ng.override_id } : {}) }, blob); recClose(); toast('Recorded'); VIEWS.stock(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } }; };
   const openAdj = pre => { const box = drawer('Correct stock', `<p class="muted" style="margin:0;font-size:14px">For a wrong count or a typing mistake. The old figure stays on record next to the correction, with your name and reason.</p>
       <div><label for="a-mat">Item</label><select id="a-mat">${matOpts(pre)}</select></div>
       <div><label for="a-dir">Change</label><select id="a-dir"><option value="adjust_in">Add to stock</option><option value="adjust_out">Take off stock</option><option value="set">Set the exact amount</option></select></div>
@@ -5089,7 +5131,8 @@ VIEWS.stock = async () => {
       if (!(v >= 0) || (d !== 'set' && !(v > 0))) return toast('Fill in how many'); if (why.length < 3) return toast('Give the reason');
       let kind = d, qty = v, note = why; if (d === 'set') { const now = qn(stockOf(id) || { on_hand_now: 0 }), diff = Math.round((v - now) * 1000) / 1000; if (Math.abs(diff) < 0.0005) return toast('Stock is already at that amount'); kind = diff > 0 ? 'adjust_in' : 'adjust_out'; qty = Math.abs(diff); note = `${why} (set to ${n2(v)}, was ${n2(now)})`; }
       const btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
-      try { const r = await sendOrKeep({ type: 'event', payload: { raw_material_id: id, kind, qty, note, happened_on: today() } }); recClose(); toast(r.kept ? 'No internet: kept on this device' : 'Correction saved'); VIEWS.stock(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } }; };
+      const ng = kind === 'adjust_out' ? await stockGuard({ [id]: qty }, 'negative_stock_out', 'This correction') : { ok: true }; if (!ng) { btn.disabled = false; return; }
+      try { const r = await sendOrKeep({ type: 'event', payload: { raw_material_id: id, kind, qty, note: [note, ng.note].filter(Boolean).join(' · '), happened_on: today(), ...(ng.override_id ? { override_id: ng.override_id } : {}) } }); recClose(); toast(r.kept ? 'No internet: kept on this device' : 'Correction saved'); VIEWS.stock(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } }; };
 
   $('view').onclick = e => { const t = e.target, a = t.closest('[data-inv]'), tb = t.closest('[data-invtab]'), f = t.closest('[data-invf]'), rs = t.closest('[data-inv-restock]');
     if (t.closest('#inv-dl')) { const m = document.querySelector('.dd-menu'); m.hidden = !m.hidden; $('inv-dl').setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) m.querySelector('button').focus(); return; }
@@ -5139,6 +5182,7 @@ VIEWS.sales = async () => {
   setView(head + loaderHTML());
   let os = [], people = [];
   try { [os, people] = await Promise.all([api.orders(salesDay), staff.role === 'owner' ? api.listUsers().catch(() => []) : []]); } catch (e) { setView(head + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const ownOnly = !canDo('see_all_sales'); if (ownOnly) os = os.filter(o => o.cashier === staff.id);
   const who = id => people.find(p => p.user_id === id)?.full_name || (id === staff.id ? staff.name : '');
   const paid = os.filter(o => o.status === 'paid'), voids = os.filter(o => o.status === 'void'), open = os.filter(o => !['paid','void'].includes(o.status));
   const sales = paid.reduce((a, o) => a + Number(o.total), 0), deps = paid.reduce((a, o) => a + Number(o.deposits || 0), 0);
@@ -5163,7 +5207,7 @@ VIEWS.sales = async () => {
     ${o.status !== 'void' ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn small ghost" data-sale-chg>Change order</button><button class="btn small ghost" data-sale-void style="color:var(--chilli)">Void order</button></div><p class="muted" style="margin:0;font-size:13px">Changing or voiding needs a manager's PIN, approval card or NFC card.</p>` : ''}
     ${changes.length ? `<details><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center">Changes and approvals (${changes.length})</summary><ul style="margin:6px 0 0;padding-left:18px;font-size:14px">${changes.map(c => `<li>${c.action === 'void' ? 'Voided' : 'Changed'} ${new Date(c.used_at || c.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${c.reason ? ' · ' + esc(c.reason) : ''} · approved by ${esc(who(c.approved_by) || 'manager')} (${{ pin: 'PIN', card: 'QR card', nfc: 'NFC card', self: 'on own login' }[c.method] || c.method})</li>`).join('')}</ul></details>` : ''}
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn ghost" data-sale-close>Close</button>${!['paid','void'].includes(o.status) && canDo('take_payment') ? '<a class="btn maize" href="#orders">Take payment on Orders</a>' : ''}</div></div>`;
-  setView(head + `
+  setView(head + `${ownOnly ? '<div class="notice info"><span><b>Your sales only.</b> These are the orders you rang up. The manager sees everyone\'s sales.</span></div>' : ''}
     <div class="sales-stats">${statRow([stat('Sales', sales), stat('Orders paid', String(paid.length)), stat('Average order', paid.length ? sales / paid.length : 0), stat('Still open', String(open.length), open.length ? 'warn' : ''), stat('Voided', String(voids.length), voids.length ? 'bad' : '')])}</div>
     <div class="pay-strip"><b>Money in by type:</b>${Object.keys(byPay).length ? Object.entries(byPay).map(([k, v]) => `<span>${PAY_NAME[k] || esc(k)}: <b class="num">${money(v)}</b></span>`).join('') : '<span class="muted">Nothing paid yet</span>'}${deps ? `<span class="muted">· includes ${money(deps)} bottle deposits</span>` : ''}</div>
     <div class="split-layout">
@@ -6197,7 +6241,8 @@ VIEWS.kitchen = async () => {
       <div><label for="ki-note">Note (optional)</label><input id="ki-note" maxlength="160" placeholder="Morning pot"></div>`, 'Record issue');
     const g = s => box.querySelector(s);
     box.querySelector('form').onsubmit = async e => { e.preventDefault(); if (!(parseFloat(g('#ki-qty').value) > 0)) return toast('Fill in how many'); const btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
-      try { const r = await sendOrKeep({ type: 'event', payload: { raw_material_id: +g('#ki-mat').value, kind: 'issue_to_kitchen', qty: +g('#ki-qty').value, note: g('#ki-note').value.trim() || null, happened_on: today() } }); recClose(); toast(r.kept ? 'No internet: kept on this device' : 'Recorded'); VIEWS.kitchen(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } };
+      const ng = await stockGuard({ [+g('#ki-mat').value]: +g('#ki-qty').value }, 'negative_stock_out', 'Taking this out of the fridge'); if (!ng) { btn.disabled = false; return; }
+      try { const r = await sendOrKeep({ type: 'event', payload: { raw_material_id: +g('#ki-mat').value, kind: 'issue_to_kitchen', qty: +g('#ki-qty').value, note: [g('#ki-note').value.trim(), ng.note].filter(Boolean).join(' · ') || null, happened_on: today(), ...(ng.override_id ? { override_id: ng.override_id } : {}) } }); recClose(); toast(r.kept ? 'No internet: kept on this device' : 'Recorded'); VIEWS.kitchen(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } };
   };
   const openKWaste = () => {
     const box = drawer('Kitchen waste', `<p class="muted" style="margin:0;font-size:13.5px">Record burnt, spoiled or dropped kitchen food with an optional photo.</p>
@@ -6283,7 +6328,8 @@ VIEWS.empties = async () => {
       ${needPhoto ? '<div><label for="ev-photo">Photo (required)</label><input id="ev-photo" type="file" accept="image/*" capture="environment"></div>' : ''}`, 'Record');
     const g = s => box.querySelector(s);
     box.querySelector('form').onsubmit = async e => { e.preventDefault(); if (g('#ev-qty').value === '') return toast('Fill in the number'); const f = needPhoto ? g('#ev-photo').files[0] : null; if (needPhoto && !f) return toast('Take a photo first'); const btn = box.querySelector('.dr-foot .btn:not(.ghost)'); btn.disabled = true;
-      try { await api.logEvent({ raw_material_id: +g('#ev-mat').value, kind, qty: +g('#ev-qty').value, happened_on: today() }, f ? await shrinkPhoto(f) : null); recClose(); toast('Recorded'); VIEWS.empties(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } };
+      const ng = OUT_KINDS.includes(kind) ? await stockGuard({ [+g('#ev-mat').value]: +g('#ev-qty').value }, 'negative_stock_out', ttl) : { ok: true }; if (!ng) { btn.disabled = false; return; }
+      try { await api.logEvent({ raw_material_id: +g('#ev-mat').value, kind, qty: +g('#ev-qty').value, happened_on: today(), ...(ng.note ? { note: ng.note } : {}), ...(ng.override_id ? { override_id: ng.override_id } : {}) }, f ? await shrinkPhoto(f) : null); recClose(); toast('Recorded'); VIEWS.empties(); } catch (err) { btn.disabled = false; toast('Not saved: ' + errMsg(err)); } };
   };
   const openAdj = () => {
     const box = drawer('Correct empties', `<p class="muted" style="margin:0;font-size:13.5px">For a wrong opening count or a mistake. The correction is kept on record with your name and reason.</p>
@@ -6310,14 +6356,16 @@ VIEWS.close = async (date) => {
   date = typeof date === 'string' ? date : today();
   setView(title('End of day') + loaderHTML());
   let pays = [], sales = [], dc = null, os = [], sm = null, exps = [];
-  try { [pays, sales, dc, os, sm, exps] = await Promise.all([api.payments(date), api.itemSales(date, date), api.dayClose(date), api.orders(date), api.summaryDay(date), api.expenses(date, date).catch(() => [])]); } catch (e) { setView(title('End of day') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  let chg = [];
+  try { [pays, sales, dc, os, sm, exps, chg] = await Promise.all([api.payments(date), api.itemSales(date, date), api.dayClose(date), api.orders(date), api.summaryDay(date), api.expenses(date, date).catch(() => []), api.dayCloseChanges(date).catch(() => [])]); } catch (e) { setView(title('End of day') + `<p>Could not load: ${esc(errMsg(e))}</p>`); return; }
+  const allSales = canDo('see_all_sales'), lastDecline = !dc ? chg.find(c => c.action === 'declined') : null;
   const refunded = Number(sm?.deposits_refunded || 0), depTaken = pays.reduce((s, p) => s + Number(p.deposits || 0), 0);
   const cashExp = (exps || []).filter(x => x.paid_by === 'cash').reduce((a, x) => a + Number(x.amount || 0), 0);
   const exp = m => Number(pays.find(p => p.payment_method === m)?.amount || 0) - (m === 'cash' ? refunded : 0);
   const total = pays.reduce((s, p) => s + Number(p.amount), 0) - refunded;
   const unpaid = os.filter(o => !['paid','void'].includes(o.status));
   const TOL = Math.max(0.005, Number(S['money.cash_gap_tolerance']) || 0);
-  const blind = !!S['till.blind_cashup'] && !dc && !canDo('sign_off_day');
+  const blind = ((!!S['till.blind_cashup'] && !dc) || !allSales) && !canDo('sign_off_day');
   const methods = [['cash','Cash USD'],['ecocash','EcoCash'],['swipe','Swipe'],['zig','ZiG (USD value)'],['online','Paid online']].filter(([k]) => (S['till.payment_methods'] || []).includes(k) || (k === 'online' && S['site.online_pay']) || exp(k) || (dc && Number(dc[k])));
   const countedTot = dc ? methods.reduce((s, [k]) => s + Number(dc[k] || 0), 0) : null;
   const dcGap = dc ? countedTot - total : null;
@@ -6326,14 +6374,15 @@ VIEWS.close = async (date) => {
     kpiCard('Till says', blind ? 'Blind count' : money(total), blind ? 'revealed after closing' : 'expected total'),
     kpiCard('Counted total', countedTot != null ? money(countedTot) : '—', dc ? 'recorded at close' : 'enter below'),
     kpiCard('Cash-up gap', blind ? 'Pending' : (dcGap != null ? (dcGap < -0.005 ? '−' : dcGap > 0.005 ? '+' : '') + money(Math.abs(dcGap)) : '—'), blind ? 'hidden until close' : dcGap == null ? 'pending count' : Math.abs(dcGap) < TOL ? 'balanced' : 'check notes', blind || dcGap == null ? '' : Math.abs(dcGap) < TOL ? 'is-good' : dcGap < 0 ? 'is-bad' : 'is-warn'),
-    kpiCard('Day status', dc ? (dc.signed_off_by ? 'Signed off' : 'Closed') : 'Open', dc && !dc.signed_off_by ? 'awaiting manager sign-off' : fmtDate(date), dc ? (dc.signed_off_by ? 'is-good' : 'is-warn') : '')
+    kpiCard('Day status', dc ? (dc.signed_off_by ? 'Signed off' : 'Closed') : lastDecline ? 'Sent back' : 'Open', dc && !dc.signed_off_by ? 'awaiting manager sign-off' : lastDecline ? 'count again' : fmtDate(date), dc ? (dc.signed_off_by ? 'is-good' : 'is-warn') : lastDecline ? 'is-bad' : '')
   ]) + `
   ${isDateLocked(date) ? `<div class="notice bad"><span><b>Books locked up to ${fmtDate(S['lock.locked_until'])}.</b> This date cannot be closed or changed.</span></div>` : ''}
   ${unpaid.length ? `<div class="notice warn"><span><b>${unpaid.length} order${unpaid.length > 1 ? 's are' : ' is'} not paid yet.</b> <a href="#orders">Settle them</a> before closing.</span></div>` : ''}
-  ${blind ? `<div class="notice info"><span><b>Blind cash-up enabled:</b> Count every drawer and phone balance and enter what you actually have. Expected totals are revealed after closing.</span></div>` : ''}
+  ${lastDecline ? `<div class="notice bad"><span><b>Sent back by ${esc(lastDecline.changed_by_name || 'the manager')}:</b> ${esc(lastDecline.reason)}. Count again and close the day again.</span></div>` : ''}
+  ${blind && !dc ? `<div class="notice info"><span><b>Blind cash-up:</b> count every drawer and phone balance and type what you actually have. ${allSales ? 'Expected totals are revealed after closing.' : 'The manager checks it against the till.'}</span></div>` : ''}
   <div class="two-col">
     <section class="card grid"><h2 style="font-size:26px">Cash-up</h2>
-      ${dc ? `<p style="margin:0">Closed. ${dc.signed_off_by ? '<span class="pill good">Signed off</span>' : '<span class="pill warn">Waiting for manager sign-off</span>'}</p>` : '<p class="muted" style="margin:0">Count the drawer and the phone payments, then type what you counted.</p>'}
+      ${dc ? `<p style="margin:0">Closed. ${dc.signed_off_by ? '<span class="pill good">Signed off</span>' : '<span class="pill warn">Waiting for manager sign-off</span>'}${dc.amended_at ? ' <span class="pill">Amended by the manager</span>' : ''}</p>` : '<p class="muted" style="margin:0">Count the drawer and the phone payments, then type what you counted.</p>'}
       <table><thead><tr><th>Paid by</th>${blind ? '' : '<th class="r">Till says</th>'}<th class="r">Counted</th>${blind ? '' : '<th class="r">Gap</th>'}</tr></thead><tbody>
       ${methods.map(([k, l]) => { const c = dc ? Number(dc[k] || 0) : null; return `<tr><td>${l}</td>${blind ? '' : `<td class="r num">${money(exp(k))}</td>`}<td class="r">${dc ? `<span class="num">${money(c)}</span>` : `<input data-count="${k}" type="number" step="0.01" min="0" inputmode="decimal" aria-label="${l} counted" style="max-width:120px;text-align:right" value="${blind ? '' : (exp(k) ? '' : '0')}">`}</td>${blind ? '' : `<td class="r num" data-gap="${k}">${dc ? (Math.abs(c - exp(k)) < TOL ? '✓' : `<span class="pill ${c < exp(k) ? 'bad' : 'warn'}">${c - exp(k) > 0 ? '+' : ''}${n2(c - exp(k))}</span>`) : ''}</td>`}</tr>`; }).join('')}
       <tr><td><b>Total</b></td>${blind ? '' : `<td class="r num"><b>${money(total)}</b></td>`}<td class="r num"><b id="dc-sum">${dc ? money(methods.reduce((s, [k]) => s + Number(dc[k] || 0), 0)) : ''}</b></td>${blind ? '' : '<td></td>'}</tr></tbody></table>
@@ -6341,12 +6390,13 @@ VIEWS.close = async (date) => {
       ${(() => { const g = {}; os.filter(o => o.status === 'paid' && o.money_to && o.money_to !== o.payment_method).forEach(o => { const k = `${payLabel(o)}|${o.money_to}`; g[k] = (g[k] || 0) + Number(o.amount_due ?? o.total ?? 0); }); const L = Object.entries(g); return L.length && !blind ? `<p class="muted" style="margin:0;font-size:14px">${L.map(([k, v]) => { const [lab, to] = k.split('|'); return `${esc(lab)}: ${money(v)} is counted under ${esc((MONEY_TO.find(x => x[0] === to) || [, to])[1])}`; }).join('. ')}.</p>` : ''; })()}
       ${(depTaken || refunded) && !blind ? `<p class="muted" style="margin:0;font-size:14px">Till says includes ${money(depTaken)} bottle deposits taken${refunded ? `, less ${money(refunded)} cash paid back for returned bottles` : ''}. Deposits are held for customers, not sales.</p>` : ''}
       ${dc ? '' : `<div><label for="dc-notes">Notes (required if there is a cash-up gap)</label><textarea id="dc-notes" maxlength="500" placeholder="Explain any gap or cash paid out from drawer"></textarea></div><button class="btn maize" id="dc-close">Close the day</button>`}
-      ${dc && !dc.signed_off_by && canDo('sign_off_day') ? `<button class="btn" id="dc-sign">Sign off this day</button>` : ''}
+      ${dc && canDo('sign_off_day') && !isDateLocked(date) ? `<div class="row" style="gap:8px;flex-wrap:wrap">${!dc.signed_off_by ? '<button class="btn" id="dc-sign">Sign off this day</button>' : ''}<button class="btn ghost" id="dc-amend">Amend the counts</button><button class="btn ghost" id="dc-decline" style="color:var(--chilli)">Decline (send back)</button></div>` : ''}
       ${dc?.notes ? `<p style="margin:0"><b>Notes:</b> ${esc(dc.notes)}</p>` : ''}
+      ${chg.length && (canDo('sign_off_day') || canDo('view_reports')) ? `<details ${chg.length ? 'open' : ''}><summary style="cursor:pointer;min-height:40px;display:flex;align-items:center"><b>Manager changes (${chg.length})</b></summary><ul style="margin:6px 0 0;padding-left:18px;font-size:14px;display:grid;gap:6px">${chg.map(c => `<li><b>${c.action === 'declined' ? 'Sent back' : 'Amended'}</b> by ${esc(c.changed_by_name || 'manager')}, ${new Date(c.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}: ${esc(c.reason)}${c.action === 'amended' && c.before && c.after ? `<div class="muted">${['cash','ecocash','swipe','zig','online'].filter(k => Number(c.before[k] || 0) !== Number(c.after[k] || 0)).map(k => `${({ cash: 'Cash USD', ecocash: 'EcoCash', swipe: 'Swipe', zig: 'ZiG', online: 'Online' })[k]} ${money(c.before[k] || 0)} → ${money(c.after[k] || 0)}`).join(' · ')}</div>` : ''}</li>`).join('')}</ul></details>` : ''}
     </section>
-    <section class="card scroll"><h2 style="font-size:26px;margin-bottom:8px">Sold on ${fmtDate(date)}</h2><table class="stack"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Takings</th></tr></thead><tbody>
+    ${!allSales ? '' : `<section class="card scroll"><h2 style="font-size:26px;margin-bottom:8px">Sold on ${fmtDate(date)}</h2><table class="stack"><thead><tr><th>Item</th><th class="r">Sold</th><th class="r">Takings</th></tr></thead><tbody>
       ${sales.sort((a, b) => b.revenue - a.revenue).map(s => `<tr><td>${esc(s.name)}</td><td class="r num">${s.sold_qty}</td><td class="r num">${money(s.revenue)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No sales.</td></tr>'}
-    </tbody></table></section>
+    </tbody></table></section>`}
   </div>`);
   setReport({
     csv: () => {
@@ -6381,6 +6431,16 @@ VIEWS.close = async (date) => {
     try { await api.closeDay(row); toast('Day closed'); VIEWS.close(date); } catch (e) { $('dc-close').disabled = false; toast('Not saved: ' + errMsg(e)); }
   };
   if ($('dc-sign')) $('dc-sign').onclick = async () => { try { await api.signOff(date); toast('Signed off'); VIEWS.close(date); } catch (e) { toast(errMsg(e)); } };
+  if ($('dc-decline')) $('dc-decline').onclick = () => { const box = drawer('Decline this cash-up', `<p class="muted" style="margin:0;font-size:14px">The cash-up for ${fmtDate(date)} is sent back. The till counts again and closes the day again. What was typed is kept on record.</p>
+      <div><label for="dd-why">What is wrong? (required)</label><textarea id="dd-why" maxlength="500" placeholder="e.g. EcoCash statement shows $12 more. Count the drawer again."></textarea></div>`, 'Send back');
+    box.querySelector('form').onsubmit = async e => { e.preventDefault(); const why = box.querySelector('#dd-why').value.trim(); if (why.length < 3) { box.querySelector('#dd-why').focus(); return toast('Say what is wrong'); }
+      try { await api.declineDay(date, why); recClose(); toast('Cash-up sent back'); VIEWS.close(date); } catch (err) { toast('Not saved: ' + errMsg(err)); } }; };
+  if ($('dc-amend')) $('dc-amend').onclick = () => { const box = drawer('Amend the counts', `<p class="muted" style="margin:0;font-size:14px">Change what was counted for ${fmtDate(date)}. The old figures stay on record with your name and reason.</p>
+      ${methods.map(([k, l]) => `<div><label for="am-${k}">${l} counted</label><input id="am-${k}" data-am="${k}" type="number" min="0" step="0.01" inputmode="decimal" value="${n2(Number(dc[k] || 0))}"><div class="muted" style="font-size:13px">Till says ${money(exp(k))}</div></div>`).join('')}
+      <div><label for="am-why">Reason (required)</label><textarea id="am-why" maxlength="500" placeholder="e.g. Found $5 in the second drawer"></textarea></div>`, 'Save changes');
+    box.querySelector('form').onsubmit = async e => { e.preventDefault(); const counts = {}; for (const i of box.querySelectorAll('[data-am]')) { if (i.value === '') return toast('Fill in every amount (0 if none)'); const v = parseFloat(i.value); if (!(v >= 0)) return toast('Amounts cannot be negative'); if (Math.abs(v - Number(dc[i.dataset.am] || 0)) > 0.0001) counts[i.dataset.am] = Math.round(v * 100) / 100; }
+      if (!Object.keys(counts).length) return toast('Nothing was changed'); const why = box.querySelector('#am-why').value.trim(); if (why.length < 3) { box.querySelector('#am-why').focus(); return toast('Give the reason'); }
+      try { await api.amendDay(date, counts, why); recClose(); toast('Cash-up amended'); VIEWS.close(date); } catch (err) { toast('Not saved: ' + errMsg(err)); } }; };
 };
 
 /* ---------- Reports ---------- */
